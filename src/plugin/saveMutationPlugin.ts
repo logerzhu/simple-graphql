@@ -5,15 +5,15 @@ import {
   SGInputFieldConfigMap,
   SGPluginConfig,
   SGPluginOptions
-} from '../index'
-import StringHelper from '../utils/StringHelper'
+} from '../types'
+import StringHelper from '../utils/names'
 
 type SaveMutationOptions = SGPluginOptions & {
   name?: string
   hookOptions?: SGHookOptionsMap
 }
 
-declare module '../index' {
+declare module '../types' {
   export interface SGPluginOptionsMap {
     saveMutation?: SaveMutationOptions
   }

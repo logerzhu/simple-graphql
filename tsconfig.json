@@ -1,26 +1,17 @@
 {
   "compilerOptions": {
-    "module": "commonjs",
+    "module": "NodeNext",
     "declaration": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "target": "es6",
-    "noImplicitAny": false,
-    "moduleResolution": "node",
+    "strict": false,
+    "isolatedModules": true,
+    "types": ["node", "jest"],
     "sourceMap": true,
     "outDir": "dist",
-    "baseUrl": ".",
-    "strictNullChecks": true,
-    "paths": {
-      "*": [
-        "node_modules/*"
-      ]
-    }
+    "rootDir": "src",
+    "strictNullChecks": true
   },
-  "include": [
-    "src/**/*",
-    "v4/src/**/*"
-  ],
-  "exclude": [
-  ]
+  "include": ["src/**/*"]
 }

@@ -1,3 +1,4 @@
+import { Op } from 'sequelize'
 import {SGSchema} from '../../../src'
 
 export default new SGSchema('Todo', {
@@ -63,7 +64,7 @@ export default new SGSchema('Todo', {
           completed: false,
           ownerId: ownerId,
           dueAt: {
-            $lt: dueBefore
+            [Op.lt]: dueBefore
           }
         }
       })

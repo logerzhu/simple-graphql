@@ -1,6 +1,9 @@
-import { SGModel, SGModelCtrl } from '../../index'
-import Sequelize, { CountOptions, FindOptions } from 'sequelize'
+import { randomUUID } from 'crypto'
+import { CountOptions, FindOptions } from 'sequelize'
+import { SGModel, SGModelCtrl } from '../../types'
+import getFindOptionsKey, { bypassCache } from './getFindOptionsKey'
 import getIncludeModeNames from './getIncludeModeNames'
+import { invalidateReads } from '../../build/modelStaticsMethod/requestCache'
 import dataToInstance from './dataToInstance'
 import instanceToData from './instanceToData'
 import { SGCacheManager } from './SGCacheManager'
@@ -17,128 +20,101 @@ export default class Cache<M extends SGModel> {
     model: SGModelCtrl
     expire?: number
   }) {
-    this.prefix = options.prefix
+    // Encode literal prefix characters that have meaning in del() patterns.
+    this.prefix = options.prefix.replace(
+      /[%*?\[\]\\|]/g,
+      (char) => '%' + char.charCodeAt(0).toString(16)
+    )
     this.cacheManger = options.cacheManger
     this.model = options.model
     this.expire = options.expire
   }
 
-  private buildCacheKey(method: string, options?: FindOptions | CountOptions) {
-    const self = this
-    return `${self.prefix}|${self.cacheManger.buildCacheKey(
-      self.model,
-      method,
-      options
-    )}`
+  async isCacheValid(options: FindOptions | CountOptions = {}) {
+    if (bypassCache(options)) return false
+    // A decorator may prepend a namespace to the empty "do not cache" key.
+    // Decide whether the options are representable before invoking an override.
+    if (
+      this.cacheManger.buildCacheKey !==
+        SGCacheManager.prototype.buildCacheKey &&
+      !getFindOptionsKey(this.model, options)
+    )
+      return false
+
+    if (!options.include) return true
+    const related = getIncludeModeNames(options)
+    if (!related) return false
+    const { models } = this.model.getSGContext()
+    return related.every((name) => {
+      const other = models[name]?.withCache?.()
+      return (
+        other instanceof Cache &&
+        other.prefix === this.prefix &&
+        other.cacheManger === this.cacheManger
+      )
+    })
   }
 
-  async isCacheValid(options?: FindOptions | CountOptions) {
-    options = options || {}
-    // 如果当前Transaction中, 关联实体的数据有改动, disable cache
-    const self = this
-    let transaction = options.transaction
-    if (transaction === undefined && (<any>Sequelize)._cls) {
-      transaction = (<any>Sequelize)._cls.get('transaction')
+  private async read<T>(
+    method: string,
+    options: FindOptions | CountOptions | undefined,
+    query: () => Promise<T>,
+    serialize: (result: T) => unknown,
+    restore: (data: any) => T
+  ): Promise<T> {
+    if (!(await this.isCacheValid(options))) return query()
+    const manager = this.cacheManger
+    const key = manager.buildCacheKey(this.model, method, options)
+    if (!key) return query()
+    const cacheKey = this.prefix + '|' + key
+    const cached = await manager.get(cacheKey)
+    if (cached !== undefined) return restore(cached)
+
+    // Invalidation removes the marker too, so a concurrent read cannot put
+    // an obsolete result back after a write.
+    const lockKey = cacheKey + '$LOCK'
+    const token = randomUUID()
+    await manager.set(lockKey, token, 300)
+    const result = await query()
+    if ((await manager.get(lockKey)) === token) {
+      await manager.set(cacheKey, serialize(result), this.expire)
     }
-    if (transaction && (transaction as any).clearCaches) {
-      const relateModelNames = [
-        self.model.name,
-        ...getIncludeModeNames(options)
-      ]
-      return (
-        (transaction as any).clearCaches.find(
-          (cache) => relateModelNames.indexOf(cache.model.name) !== -1
-        ) == null
-      )
-    }
-    return true
+    return result
   }
 
   async findAll(options?: FindOptions): Promise<M[]> {
-    const self = this
-    const cacheKey = self.buildCacheKey('findAll', options)
-
-    if ((await self.isCacheValid(options)) === false) {
-      return (await self.model.findAll(options)) as M[]
-    }
-
-    const cacheValue = await self.cacheManger.get(cacheKey)
-    if (cacheValue !== undefined) {
-      return cacheValue.map((value) =>
-        dataToInstance(value, self.model, options?.include || [])
-      )
-    } else {
-      const lockKey = cacheKey + '$LOCK'
-      const lockValue = Date.now()
-      await self.cacheManger.set(lockKey, lockValue, 300)
-      const result = await self.model.findAll(options)
-      if ((await self.cacheManger.get(lockKey)) === lockValue) {
-        await self.cacheManger.set(
-          cacheKey,
-          result.map((r) => instanceToData(r)),
-          self.expire
-        )
-      }
-      return result as M[]
-    }
+    return this.read<M[]>(
+      'findAll',
+      options,
+      () => this.model.findAll(options) as Promise<M[]>,
+      (rows) => rows.map(instanceToData),
+      (rows) =>
+        rows.map((row) => dataToInstance(row, this.model, options?.include))
+    )
   }
 
   async findOne(options?: FindOptions): Promise<M | null> {
-    const self = this
-    const cacheKey = self.buildCacheKey('findOne', options)
-
-    if ((await self.isCacheValid(options)) === false) {
-      return (await self.model.findOne(options)) as M
-    }
-
-    const cacheValue = await self.cacheManger.get(cacheKey)
-    if (cacheValue !== undefined) {
-      return dataToInstance(
-        cacheValue,
-        self.model,
-        options ? options.include : []
-      )
-    } else {
-      const lockKey = cacheKey + '$LOCK'
-      const lockValue = Date.now()
-      await self.cacheManger.set(lockKey, lockValue, 300)
-      const result = await self.model.findOne(options)
-      if ((await self.cacheManger.get(lockKey)) === lockValue) {
-        await self.cacheManger.set(
-          cacheKey,
-          instanceToData(result),
-          self.expire
-        )
-      }
-      return result as M
-    }
+    return this.read<M | null>(
+      'findOne',
+      options,
+      () => this.model.findOne(options) as Promise<M | null>,
+      instanceToData,
+      (row) => dataToInstance(row, this.model, options?.include) as M | null
+    )
   }
 
   async count(options?: CountOptions): Promise<number> {
-    const self = this
-    const cacheKey = self.buildCacheKey('count', options)
-
-    if ((await self.isCacheValid(options)) === false) {
-      return self.model.count(options)
-    }
-
-    const cacheValue = await self.cacheManger.get(cacheKey)
-    if (cacheValue !== undefined) {
-      return cacheValue
-    } else {
-      const lockKey = cacheKey + '$LOCK'
-      const lockValue = Date.now()
-      await self.cacheManger.set(lockKey, lockValue, 300)
-      const result = await self.model.count(options)
-      if ((await self.cacheManger.get(lockKey)) === lockValue) {
-        await self.cacheManger.set(cacheKey, result, self.expire)
-      }
-      return result
-    }
+    return this.read<number>(
+      'count',
+      options,
+      () => this.model.count(options),
+      (count) => count,
+      (count) => count
+    )
   }
 
   async clear() {
-    const self = this
-    await self.cacheManger.del(`${self.prefix}|*|${self.model.name}|*`)
+    invalidateReads(this.model)
+    await this.cacheManger.del(`${this.prefix}|*|${this.model.name}|*`)
   }
 }

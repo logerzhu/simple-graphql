@@ -1,6 +1,6 @@
-import { SGSchema, SGPluginConfig, SGPluginOptions } from '../index'
+import { SGSchema, SGPluginConfig, SGPluginOptions } from '../types'
 
-declare module '../index' {
+declare module '../types' {
   export interface SGPluginOptionsMap {
     version?: SGPluginOptions
   }

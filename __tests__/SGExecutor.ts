@@ -1,4 +1,4 @@
-import { graphql, GraphQLSchema } from 'graphql'
+import { ExecutionResult, graphql, GraphQLSchema } from 'graphql'
 import {
   SGBuildConfig,
   buildGraphQLContext,
@@ -55,8 +55,17 @@ class SGExecutor {
     this.sgContext = options.sgContext
   }
 
-  async exec(query: string, variables: any = {}) {
-    return graphql(this.graphQLSchema, query, {}, {}, variables)
+  async exec(
+    query: string,
+    variables: Record<string, any> = {}
+  ): Promise<ExecutionResult<Record<string, any>>> {
+    return graphql({
+      schema: this.graphQLSchema,
+      source: query,
+      rootValue: {},
+      contextValue: {},
+      variableValues: variables
+    })
   }
 }
 

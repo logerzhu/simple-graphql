@@ -15,7 +15,7 @@ import {
   SGMutationConfigMap,
   SGQueryConfigMap,
   SGSubscriptionConfigMap
-} from '../index'
+} from '../types'
 import { BaseSGSchema } from './BaseSGSchema'
 
 /**

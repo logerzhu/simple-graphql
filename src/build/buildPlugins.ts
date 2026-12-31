@@ -1,5 +1,33 @@
 import innerPlugins from '../plugin'
-import { SGPluginConfig } from '..'
+import {
+  BaseSGSchema,
+  SGPluginConfig,
+  SGPluginOptionsMap,
+  SGPluginOptions
+} from '../types'
+
+export function createPluginOptions() {
+  const byPlugin = new Map<SGPluginConfig, Map<BaseSGSchema, SGPluginOptions>>()
+  return function pluginOptions(
+    schema: BaseSGSchema,
+    plugin: SGPluginConfig,
+    defaults: SGPluginOptionsMap
+  ) {
+    const local = schema.options?.plugin?.[plugin.name]
+    if (local !== undefined) return local
+    if (defaults[plugin.name] !== undefined) return defaults[plugin.name]
+    if (typeof plugin.defaultOptions !== 'function')
+      return plugin.defaultOptions
+    let bySchema = byPlugin.get(plugin)
+    if (!bySchema) {
+      bySchema = new Map()
+      byPlugin.set(plugin, bySchema)
+    }
+    if (!bySchema.has(schema))
+      bySchema.set(schema, plugin.defaultOptions(schema))
+    return bySchema.get(schema)
+  }
+}
 
 export default (plugins: Array<SGPluginConfig>): Array<SGPluginConfig> => {
   return [

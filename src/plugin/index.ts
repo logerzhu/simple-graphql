@@ -1,3 +1,4 @@
+import type { SGPluginConfig } from '../types'
 import addMutationPlugin from './addMutationPlugin'
 import bulkAddMutationPlugin from './bulkAddMutationPlugin'
 import cachePlugin from './cachePlugin'
@@ -25,7 +26,7 @@ export * as updateMutationPlugin from './updateMutationPlugin'
 export * as versionPlugin from './versionPlugin'
 export * from './cache'
 
-export default [
+const plugins: SGPluginConfig[] = [
   addMutationPlugin,
   bulkAddMutationPlugin,
   cachePlugin,
@@ -39,3 +40,5 @@ export default [
   updateMutationPlugin,
   versionPlugin
 ]
+
+export default plugins

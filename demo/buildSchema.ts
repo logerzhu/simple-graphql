@@ -2,7 +2,6 @@ import Sequelize from 'sequelize'
 import path from 'path'
 import fs from 'fs'
 import {SGSchema, buildGraphQLContext, SGHookConfig, SGHookFunc} from '../src'
-import DemoService from './definition/service/DemoService'
 
 export default function (sequelize: Sequelize.Sequelize) {
   function listSchemas(dir: string): Array<SGSchema> {
@@ -40,7 +39,7 @@ export default function (sequelize: Sequelize.Sequelize) {
 
   return buildGraphQLContext(sequelize, {
     schemas: schemas,
-    services: [DemoService],
+    services: [],
     dataTypes: [{
       name: 'Message',
       definition: {
@@ -86,7 +85,7 @@ export default function (sequelize: Sequelize.Sequelize) {
       weather: {
         output: {type: 'String'},
         resolve: async function (args, context, info, sgContext) {
-          return sgContext.services.DemoService.gWeather
+          //return sgContext.services.DemoService.gWeather
         }
       }
     },
@@ -107,7 +106,7 @@ export default function (sequelize: Sequelize.Sequelize) {
         mutateAndGetPayload: async function ({
                                                weather
                                              }, context, info, sgContext) {
-          sgContext.services.DemoService.gWeather = weather
+          //sgContext.services.DemoService.gWeather = weather
           return {
             weather: weather
           }

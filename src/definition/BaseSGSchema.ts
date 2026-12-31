@@ -5,7 +5,7 @@ import {
   SGMutationConfigMap,
   SGQueryConfigMap,
   SGSubscriptionConfigMap
-} from '..'
+} from '../types'
 
 export class BaseSGSchema {
   name: string

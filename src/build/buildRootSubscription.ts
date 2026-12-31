@@ -31,6 +31,9 @@ export default (
       { '': options.output },
       context
     )['']
+    if (!fieldConfig) {
+      throw new Error(`Missing GraphQL output type for subscription "${name}".`)
+    }
     const finalOptions = { ...options }
     const fieldResolve = fieldConfig.resolve
     if (fieldResolve) {

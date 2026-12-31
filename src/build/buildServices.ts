@@ -1,4 +1,4 @@
-import { SGContext, SGService, SGServiceMap } from '..'
+import { SGContext, SGService, SGServiceMap } from '../types'
 
 export default (
   services: Array<typeof SGService & { new (): SGService }>,

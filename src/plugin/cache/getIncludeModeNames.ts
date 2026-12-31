@@ -11,17 +11,21 @@ export default (options?: FindOptions | CountOptions) => {
     return []
   }
   const ins: string[] = []
+  let complete = true
   const addInclude = (include?: Includeable | Includeable[]) => {
     if (Array.isArray(include)) {
       include.forEach((i) => addInclude(i))
     } else if (include) {
       const model = (include as IncludeOptions).model
-      if (model) {
-        ins.push(model.name)
+      // A shorthand association cannot be reliably invalidated by model name.
+      if (!model || !(include as IncludeOptions).as) {
+        complete = false
+        return
       }
+      ins.push(model.name)
       addInclude((include as IncludeOptions).include)
     }
   }
   addInclude(options.include)
-  return _.uniq(ins).sort()
+  return complete ? _.uniq(ins).sort() : null
 }

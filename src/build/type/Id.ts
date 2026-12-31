@@ -1,10 +1,10 @@
 import { GraphQLID } from 'graphql'
-import Sequelize from 'sequelize'
+import { builtinColumns } from '../storageTypes'
 import { SGTypeConfig } from '../../index'
 
 export default {
   name: 'Id',
   inputType: GraphQLID,
   outputType: GraphQLID,
-  columnOptions: { type: Sequelize.INTEGER }
+  columnOptions: builtinColumns.Id
 } as SGTypeConfig

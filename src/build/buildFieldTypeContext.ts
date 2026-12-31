@@ -2,20 +2,20 @@ import { BaseSGSchema, SGSchema } from '../definition'
 import {
   GraphQLFloat,
   GraphQLList,
-  GraphQLNamedType,
   GraphQLObjectType,
-  GraphQLString
+  GraphQLString,
+  isObjectType
 } from 'graphql'
 import * as relay from 'graphql-relay'
 import toGraphQLFieldConfigMap from '../transformer/toGraphQLFieldConfigMap'
 import globalIdType from './type/globalIdType'
-import Sequelize, { ModelAttributeColumnOptions } from 'sequelize'
+import { Op } from 'sequelize'
+import { buildStorageTypes, builtinColumns } from './storageTypes'
 import toGraphQLInputFieldConfigMap from '../transformer/toGraphQLInputFieldConfigMap'
 import innerFieldTypes from './type'
 import innerDataTypes from './dataType'
 import _ from 'lodash'
 import {
-  SGColumnFieldConfig,
   SGDataTypeConfig,
   SGInputFieldConfig,
   SGInterfaceContext,
@@ -32,7 +32,8 @@ type Context = SGResolverContext & SGInterfaceContext
 function buildModelType(
   schema: SGSchema,
   fieldTypeContext: SGTypeContext,
-  context: Context
+  context: Context,
+  storage: SGTypeContext
 ): SGTypeConfig {
   const typeName = schema.name
   return {
@@ -140,32 +141,7 @@ function buildModelType(
       }
       return null
     },
-    columnOptions: (schema, fieldName, options) => {
-      const foreignField = fieldName
-      let onDelete: string | undefined =
-        options.metadata?.column?.onDelete || 'RESTRICT'
-      let constraints = true
-      if (options.metadata?.column?.constraints !== undefined) {
-        constraints = options.metadata.column.constraints
-        onDelete = undefined
-      }
-
-      schema.belongsTo({
-        [fieldName]: {
-          target: typeName,
-          hidden: true,
-          foreignField: foreignField,
-          foreignKey: {
-            name: options.metadata?.column?.field || foreignField + 'Id',
-            allowNull: options.nullable !== false
-          },
-          targetKey: options.metadata?.column?.targetKey,
-          onDelete: onDelete,
-          constraints: constraints
-        }
-      })
-      return null
-    }
+    columnOptions: storage.typeConfig(typeName)?.columnOptions
   }
 }
 
@@ -186,7 +162,8 @@ function buildModelTypeId(
 function buildDataType(
   dataTypeOptions: SGDataTypeConfig,
   fieldTypeContext: SGTypeContext,
-  context: Context
+  context: Context,
+  storage: SGTypeContext
 ): SGTypeConfig {
   const toOutputType = (name: string, options: SGOutputFieldConfig) => {
     const outputConfigMap = toGraphQLFieldConfigMap(
@@ -226,57 +203,7 @@ function buildDataType(
     inputType: inputType,
     outputType: outputType,
     outputResolve: dataTypeOptions.definition.metadata?.graphql?.resolve,
-    columnOptions: (
-      schema: SGSchema,
-      fieldName: string,
-      options: SGColumnFieldConfig
-    ) => {
-      let columnOptions: ModelAttributeColumnOptions | null = null
-      const definition = dataTypeOptions.definition
-      if (definition.type) {
-        const typeConfig = fieldTypeContext.typeConfig(definition.type)
-        if (!typeConfig) {
-          throw new Error(`Type "${definition.type}" has not register.`)
-        }
-        if (!typeConfig.columnOptions) {
-          throw new Error(
-            `Column type of "${definition.type}" is not supported.`
-          )
-        }
-        columnOptions =
-          typeof typeConfig.columnOptions === 'function'
-            ? typeConfig.columnOptions(schema, fieldName, options)
-            : typeConfig.columnOptions
-      } else if (definition.enum) {
-        columnOptions = {
-          type: Sequelize.STRING(191)
-        }
-      } else if (definition.elements) {
-        columnOptions = {
-          type: Sequelize.JSON
-        }
-      } else {
-        columnOptions = {
-          type: Sequelize.JSON
-        }
-      }
-
-      if (columnOptions) {
-        columnOptions = {
-          ...columnOptions,
-          ...(dataTypeOptions.columnOptions || {})
-        }
-        if (options?.metadata?.column) {
-          columnOptions = {
-            ...columnOptions,
-            ...options?.metadata?.column
-          }
-        }
-        return columnOptions
-      } else {
-        return null
-      }
-    }
+    columnOptions: storage.typeConfig(dataTypeOptions.name)?.columnOptions
   }
 }
 
@@ -309,7 +236,7 @@ function buildUnionWrapType(
         }
       }
     }),
-    columnOptions: { type: Sequelize.JSON }
+    columnOptions: builtinColumns.JSON
   }
 }
 
@@ -317,18 +244,17 @@ export default function (
   types: Array<SGTypeConfig>,
   dataTypes: Array<SGDataTypeConfig>,
   schemas: Array<BaseSGSchema>,
-  context: Context
+  context: Context,
+  storage = buildStorageTypes(types, dataTypes, schemas)
 ) {
   const typeMap: { [key: string]: SGTypeConfig } = {}
   const schemaMap: { [name: string]: BaseSGSchema } = {}
   schemas.forEach((schema) => (schemaMap[schema.name] = schema))
 
   const resolves: Array<(string) => SGTypeConfig | undefined> = [
-    function resolveInterfaceType(typeName) {
+    function resolveInterfaceType(typeName: string) {
       if (typeName.endsWith('Interface')) {
-        const gIntf = context.interface(
-          typeName.substr(0, typeName.length - 'Interface'.length)
-        )
+        const gIntf = context.interface(typeName.slice(0, -'Interface'.length))
         if (gIntf) {
           return {
             name: typeName,
@@ -339,7 +265,7 @@ export default function (
     },
     function resolveArrayType(typeName: string) {
       if (typeName.startsWith('[') && typeName.endsWith(']')) {
-        const subTypeName = typeName.substr(1, typeName.length - 2)
+        const subTypeName = typeName.slice(1, -1)
         const typeConfig = fieldTypeContext.typeConfig(subTypeName)
         if (!typeConfig) {
           return undefined
@@ -387,12 +313,12 @@ export default function (
                 })
                 const list = dbModel.withCache
                   ? await dbModel.withCache().findAll({
-                      where: { id: { [Sequelize.Op.in]: ids } },
+                      where: { id: { [Op.in]: ids } },
                       include: option.include,
                       attributes: option.attributes
                     })
                   : await dbModel.findAll({
-                      where: { id: { [Sequelize.Op.in]: ids } },
+                      where: { id: { [Op.in]: ids } },
                       include: option.include,
                       attributes: option.attributes
                     })
@@ -408,14 +334,14 @@ export default function (
             }
             return root[fieldName]
           },
-          columnOptions: { type: Sequelize.JSON }
+          columnOptions: builtinColumns.JSON
         }
       }
     },
     function resolveModelType(typeName: string) {
       const schema = schemaMap[typeName]
       if (schema instanceof SGSchema) {
-        return buildModelType(schema, fieldTypeContext, context)
+        return buildModelType(schema, fieldTypeContext, context, storage)
       }
     },
     function resolveModelIdType(typeName: string) {
@@ -438,12 +364,12 @@ export default function (
       }
       if (schema) {
         const typeConfig = fieldTypeContext.typeConfig(schema.name)
-        if (!typeConfig?.outputType) {
+        if (!isObjectType(typeConfig?.outputType)) {
           return undefined
         }
         const connectionInfo = relay.connectionDefinitions({
           name: schema.name,
-          nodeType: typeConfig.outputType as GraphQLNamedType,
+          nodeType: typeConfig.outputType,
           connectionFields: {
             count: {
               type: GraphQLFloat
@@ -471,10 +397,10 @@ export default function (
         return typeMap[typeName]
       }
     },
-    function resolveUnionWrapType(typeName) {
+    function resolveUnionWrapType(typeName: string) {
       if (typeName.startsWith('_Union_')) {
         return buildUnionWrapType(
-          typeName.substr('_Union_'.length),
+          typeName.slice('_Union_'.length),
           fieldTypeContext,
           context
         )
@@ -503,7 +429,7 @@ export default function (
   }
 
   for (const d of [...innerDataTypes, ...dataTypes]) {
-    typeMap[d.name] = buildDataType(d, fieldTypeContext, context)
+    typeMap[d.name] = buildDataType(d, fieldTypeContext, context, storage)
   }
 
   return fieldTypeContext

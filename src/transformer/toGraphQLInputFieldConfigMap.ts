@@ -10,6 +10,7 @@ import {
 } from 'graphql'
 import StringHelper from '../utils/StringHelper'
 
+import { setInputDefault } from '../build/graphqlCompat'
 import unionInputType from '../build/type/unionInputType'
 import { SGInputFieldConfig, SGTypeContext } from '..'
 
@@ -52,9 +53,7 @@ const toGraphQLInputFieldConfigMap = function (
         return null
       }
       config.description = field.metadata?.description
-      if (typeof field.metadata?.graphql?.defaultValue !== 'function') {
-        config.defaultValue = field.metadata?.graphql?.defaultValue
-      }
+      setInputDefault(config, field.metadata?.graphql?.defaultValue)
 
       if (
         field.nullable === false &&

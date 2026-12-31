@@ -13,13 +13,8 @@ export default function mutationWithClientMutationId(config: {
   outputFields: any
   mutateAndGetPayload: any
 }): GraphQLFieldConfig<any, any> {
-  const {
-    name,
-    description,
-    inputFields,
-    outputFields,
-    mutateAndGetPayload
-  } = config
+  const { name, description, inputFields, outputFields, mutateAndGetPayload } =
+    config
 
   const augmentedInputFields = Object.assign({}, inputFields, {
     clientMutationId: {

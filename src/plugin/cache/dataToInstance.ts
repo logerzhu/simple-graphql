@@ -1,5 +1,6 @@
+import { snapshot } from './instanceToData'
 import { Includeable, IncludeOptions } from 'sequelize'
-import { SGModel, SGModelCtrl } from '../../index'
+import { SGModel, SGModelCtrl } from '../../types'
 
 function restoreTimestamps(
   data: any,
@@ -53,6 +54,7 @@ export default function (
   if (!data) {
     return data
   }
+  data = snapshot(data)
   const instance = model.build(data, {
     isNewRecord: false,
     raw: false,

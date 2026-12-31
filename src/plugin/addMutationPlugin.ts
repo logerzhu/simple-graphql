@@ -6,8 +6,8 @@ import {
   SGPluginConfig,
   SGPluginOptions,
   SGSchema
-} from '../index'
-import StringHelper from '../utils/StringHelper'
+} from '../types'
+import StringHelper from '../utils/names'
 
 type AddMutationOptions = SGPluginOptions & {
   name?: string
@@ -16,7 +16,7 @@ type AddMutationOptions = SGPluginOptions & {
   hookOptions?: SGHookOptionsMap
 }
 
-declare module '../index' {
+declare module '../types' {
   export interface SGPluginOptionsMap {
     addMutation?: AddMutationOptions
   }

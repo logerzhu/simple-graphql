@@ -1,7 +1,7 @@
 import { CountOptions, FindOptions } from 'sequelize'
 import getIncludeModeNames from './getIncludeModeNames'
 import getFindOptionsKey from './getFindOptionsKey'
-import { SGModelCtrl } from '../../index'
+import { SGModelCtrl } from '../../types'
 
 export abstract class SGCacheManager {
   abstract get(key: string): Promise<any>
@@ -25,10 +25,11 @@ export abstract class SGCacheManager {
     options?: FindOptions | CountOptions
   ) {
     options = options || {}
-    const relateModelNames = [model.name, ...getIncludeModeNames(options)]
-    return `${method}|${relateModelNames.join('|')}|${getFindOptionsKey(
-      model,
-      options
-    )}`
+    const key = getFindOptionsKey(model, options)
+    if (!key) return ''
+    const includes = getIncludeModeNames(options)
+    if (!includes) return ''
+    const relateModelNames = [model.name, ...includes]
+    return `${method}|${relateModelNames.join('|')}|${key}`
   }
 }

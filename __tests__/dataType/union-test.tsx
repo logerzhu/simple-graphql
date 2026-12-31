@@ -85,6 +85,25 @@ test('Union数据类型生成', async () => {
   expect(node1.name).toEqual(values.name)
   expect(node1.data).toEqual(values.data)
 
+  const addText = (value: string | number) =>
+    executor.exec(
+      'mutation ($input: AddDummyInput!) { addDummy(input: $input) { clientMutationId } }',
+      {
+        input: {
+          ...values,
+          clientMutationId: 'text',
+          data: { variant: '文本', value }
+        }
+      }
+    )
+  const invalidResult = await addText(123)
+  expect(invalidResult.errors).toHaveLength(1)
+  expect(invalidResult.errors?.[0].message).toContain('.data')
+  expect(invalidResult.data).toBeUndefined()
+  const validResult = await addText('123')
+  expect(validResult.errors).toBeUndefined()
+  expect(validResult.data?.addDummy.clientMutationId).toEqual('text')
+
   const values2 = {
     name: 'Hello',
     data: {

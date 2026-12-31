@@ -1,3 +1,4 @@
+import { Op } from 'sequelize'
 import {SGQueryConfig, SGSchema} from '../../../src'
 
 export default new SGSchema('User', {
@@ -16,13 +17,10 @@ export default new SGSchema('User', {
           enum: ['A', 'B'],
           metadata: {
             graphql: {
-              mapper: function ({
-                                  where,
-                                  attributes
-                                }, argValue, sgContext) {
+              mapper: function ({ where }, argValue) {
                 if (argValue) {
-                  where.$and = where.$and || []
-                  where.password = {$like: `%${argValue}%`}
+                  const filters = (where[Op.and] ??= [])
+                  filters.push({ password: { [Op.like]: `%${argValue}%` } })
                 }
               }
             }
@@ -99,18 +97,6 @@ export default new SGSchema('User', {
     scope: {
       completed: false
     },
-    // conditionFields: {
-    //  completed: 'Boolean',
-    //  keyword: {
-    //    $type: 'String',
-    //    mapper: function ({where}, argValue, sgContext) {
-    //      if (argValue) {
-    //        where.$and = where.$and || []
-    //        where.$and.push({$or: [{title: {$like: `%${argValue}%`}, description: {$like: `%${argValue}%`}}]})
-    //      }
-    //    }
-    //  }
-    // },
     order: [['owner.profile.realName', 'DESC'], ['createdAt', 'DESC']],
     outputStructure: 'Array'
   },

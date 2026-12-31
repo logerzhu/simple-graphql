@@ -7,7 +7,8 @@ import {
   GraphQLList,
   GraphQLNonNull,
   GraphQLObjectType,
-  GraphQLUnionType
+  GraphQLUnionType,
+  isObjectType
 } from 'graphql'
 import StringHelper from '../utils/StringHelper'
 import toGraphQLInputFieldConfigMap from './toGraphQLInputFieldConfigMap'
@@ -133,7 +134,9 @@ const toGraphQLFieldConfigMap = function (
         config.resolve = context.hookFieldResolve(path, finalField)
       } else {
         if (config.resolve) {
-          finalField.resolve = config.resolve
+          const resolve = config.resolve
+          finalField.resolve = async (source, args, context, info) =>
+            resolve(source, args, context, info)
         }
         config.resolve = context.hookFieldResolve(path, finalField)
       }
@@ -203,21 +206,21 @@ const toGraphQLFieldConfigMap = function (
       //TODO
     } else if (field.mapping) {
       //TODO 支持嵌套定义
-      const unionTypes = _.mapValues(
-        field.mapping,
-        (value, key) => context.typeConfig(`_Union_${value.type}`)?.outputType
-      )
+      const unionTypes = _.mapValues(field.mapping, (value) => {
+        const typeName = `_Union_${value.type}`
+        const type = context.typeConfig(typeName)?.outputType
+        if (!isObjectType(type)) {
+          throw new Error(`Expected an object type for ${typeName}.`)
+        }
+        return type
+      })
       return makeNonNull({
         type: new GraphQLUnionType({
           name:
             StringHelper.toInitialUpperCase(toTypeName(name, path)) + postfix,
-          types: _.uniq(_.values(unionTypes)) as any, //TODO 需要 Object Type
+          types: _.uniq(_.values(unionTypes)),
           resolveType(value) {
-            if (value && value[field.discriminator]) {
-              return (context.typeConfig(
-                `_Union_${field.mapping[value[field.discriminator]].type}` // TODO 支持嵌套定义
-              ) as any).outputType
-            }
+            return unionTypes[value[field.discriminator]]?.name
           }
         })
       })

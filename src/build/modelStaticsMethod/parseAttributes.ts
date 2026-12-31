@@ -1,5 +1,5 @@
 import _ from 'lodash'
-import { SGColumnFieldConfig, SGModel, SGModelCtrl } from '../../index'
+import { SGColumnFieldConfig, SGModel, SGModelCtrl } from '../../types'
 
 type Selection = {
   namedType?: string
@@ -43,8 +43,8 @@ export default function <M extends SGModel>(
       return { name: field }
     } else {
       return {
-        name: field.substr(0, index),
-        selections: [fieldToSelection(field.substr(index + 1))]
+        name: field.slice(0, index),
+        selections: [fieldToSelection(field.slice(index + 1))]
       }
     }
   }
@@ -94,7 +94,7 @@ export default function <M extends SGModel>(
     } else {
       let fieldConfig = schema.config.fields[fieldName]
       if (!fieldConfig && fieldName.endsWith('Id')) {
-        fieldName = fieldName.substr(0, fieldName.length - 2)
+        fieldName = fieldName.slice(0, -2)
         fieldConfig = schema.config.fields[fieldName]
       }
       if (fieldConfig) {

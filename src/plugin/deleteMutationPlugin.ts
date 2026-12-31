@@ -1,12 +1,12 @@
-import StringHelper from '../utils/StringHelper'
-import { SGHookOptionsMap, SGPluginConfig, SGPluginOptions } from '../index'
+import StringHelper from '../utils/names'
+import { SGHookOptionsMap, SGPluginConfig, SGPluginOptions } from '../types'
 
 type DeleteMutationOptions = SGPluginOptions & {
   name?: string
   hookOptions?: SGHookOptionsMap
 }
 
-declare module '../index' {
+declare module '../types' {
   export interface SGPluginOptionsMap {
     deleteMutation?: DeleteMutationOptions
   }

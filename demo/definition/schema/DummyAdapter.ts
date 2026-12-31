@@ -1,4 +1,4 @@
-import {BaseSGSchema} from "../../../dist";
+import {BaseSGSchema} from "../../../src";
 
 export default new BaseSGSchema('DummyAdapter', {
   plugin: {

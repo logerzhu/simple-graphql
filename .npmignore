@@ -5,3 +5,4 @@ simple-graphql.iml
 *.sqlite
 **/__tests__/*
 Demo.js
+/docs/

@@ -1,15 +1,16 @@
-import { SGPluginConfig, SGPluginOptions } from '../index'
-import Sequelize from 'sequelize'
+import { SGPluginConfig, SGPluginOptions } from '../types'
+import { onModelWrite } from '../build/modelStaticsMethod/requestCache'
 import { LruCacheManager, SGCacheManager } from './cache'
 import Cache from './cache/Cache'
 
 type CacheOptions = SGPluginOptions & {
   prefix?: string
   cacheManager?: SGCacheManager
+  /** Built-in LRU cache lifetime in seconds. Zero or omitted disables expiry. */
   expire?: number
 }
 
-declare module '../index' {
+declare module '../types' {
   export interface SGPluginOptionsMap {
     cache?: CacheOptions
   }
@@ -31,7 +32,7 @@ export default {
 
     const cache = new Cache({
       prefix: options.prefix || 'SG',
-      cacheManger: self.cacheManager,
+      cacheManger: options.cacheManager || self.cacheManager,
       model: model,
       expire: options.expire
     })
@@ -41,60 +42,6 @@ export default {
       clearCache: () => cache.clear()
     })
 
-    const cleanCache = async (options) => {
-      let transaction = options.transaction
-      if (transaction === undefined && (<any>Sequelize)._cls) {
-        // TODO Check if Sequelize update
-        transaction = (<any>Sequelize)._cls.get('transaction')
-      }
-      if (transaction) {
-        if (transaction.clearCaches == null) {
-          transaction.clearCaches = []
-          transaction.afterCommit(async () => {
-            for (const c of transaction.clearCaches || []) {
-              await c.clear()
-            }
-            transaction.clearCaches = null
-          })
-        }
-        if (transaction.clearCaches.indexOf(cache) === -1) {
-          transaction.clearCaches.push(cache)
-        }
-      } else {
-        await cache.clear()
-      }
-    }
-    model.addHook('afterCreate', 'cleanCache', async (instance, options) => {
-      return cleanCache(options)
-    })
-    model.addHook('afterUpdate', 'cleanCache', async (instance, options) => {
-      return cleanCache(options)
-    })
-    model.addHook('afterDestroy', 'cleanCache', async (instance, options) => {
-      return cleanCache(options)
-    })
-    model.addHook('afterSave', 'cleanCache', async (instance, options) => {
-      return cleanCache(options)
-    })
-    ;(<any>model).addHook(
-      'afterUpsert',
-      'cleanCache',
-      async (instance, options) => {
-        return cleanCache(options)
-      }
-    )
-    model.addHook(
-      'afterBulkCreate',
-      'cleanCache',
-      async (instances, options) => {
-        return cleanCache(options)
-      }
-    )
-    model.addHook('afterBulkDestroy', 'cleanCache', async (options) => {
-      return cleanCache(options)
-    })
-    model.addHook('afterBulkUpdate', 'cleanCache', async (options) => {
-      return cleanCache(options)
-    })
+    onModelWrite(model, () => cache.clear())
   }
 } as SGPluginConfig<CacheOptions>

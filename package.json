@@ -1,6 +1,6 @@
 {
   "name": "simple-graphql",
-  "version": "5.2.5",
+  "version": "6.0.0",
   "description": "The simple way to generates GraphQL schemas and Sequelize models from your models definition.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -32,31 +32,37 @@
     "JSON Typedef"
   ],
   "dependencies": {
-    "@types/lodash": "^4.14.168",
-    "dataloader": "^2.0.0",
-    "lodash": "^4.17.20",
-    "lru_map": "^0.3.3",
-    "sequelize": "^6.28.0"
+    "@types/lodash": "^4.17.28",
+    "dataloader": "^2.2.3",
+    "lodash": "^4.18.1",
+    "lru_map": "^0.4.1",
+    "sequelize": "^6.37.8"
   },
   "devDependencies": {
-    "@types/jest": "^26.0.20",
-    "@types/ws": "^8.5.3",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.19.5",
+    "@types/ws": "^8.18.2",
     "cls-hooked": "^4.2.2",
-    "express": "^4.17.1",
-    "express-graphql": "^0.12.0",
-    "graphql": "^15.5.3",
-    "graphql-relay": "^0.9.0",
-    "graphql-ws": "^5.11.2",
-    "jest": "^26.6.3",
-    "mysql2": "^1.7.0",
-    "pre-commit": "^1.2.2",
-    "prettier": "2.2.1",
-    "sqlite3": "^4.2.0",
-    "ts-jest": "^26.4.4",
-    "ts-node": "^10.9.1",
-    "typedoc": "^0.23.23",
-    "typescript": "^4.9.4",
-    "ws": "^8.11.0"
+    "express": "^5.3.0",
+    "graphql": "^17.2.0",
+    "graphql-relay": "^0.11.0",
+    "graphql-ws": "^6.5.0",
+    "graphql-yoga": "^6.2.1",
+    "jest": "^30.5.2",
+    "mysql2": "^3.27.0",
+    "pre-commit": "^2.0.0",
+    "prettier": "3.10.3",
+    "sqlite3": "^6.0.1",
+    "ts-jest": "^29.4.16",
+    "ts-node": "^10.9.2",
+    "typedoc": "^0.28.20",
+    "typescript": "~6.0.3",
+    "ws": "^8.23.4"
+  },
+  "peerDependencies": {
+    "graphql": "^16.16.0 || ^17.2.0",
+    "graphql-relay": "^0.11.0"
   },
   "pre-commit": [
     "format"
@@ -75,5 +81,46 @@
         }
       }
     ]
+  },
+  "peerDependenciesMeta": {
+    "graphql": {
+      "optional": true
+    },
+    "graphql-relay": {
+      "optional": true
+    }
+  },
+  "exports": {
+    ".": "./dist/index.js",
+    "./core": "./dist/core.js",
+    "./sequelize": "./dist/sequelize.js",
+    "./graphql": "./dist/graphql.js",
+    "./package.json": "./package.json",
+    "./dist": "./dist/index.js",
+    "./dist/definition": "./dist/definition/index.js",
+    "./dist/build": "./dist/build/index.js",
+    "./dist/build/dataType": "./dist/build/dataType/index.js",
+    "./dist/build/type": "./dist/build/type/index.js",
+    "./dist/build/type/graphql": "./dist/build/type/graphql/index.js",
+    "./dist/build/modelStaticsMethod": "./dist/build/modelStaticsMethod/index.js",
+    "./dist/plugin": "./dist/plugin/index.js",
+    "./dist/plugin/cache": "./dist/plugin/cache/index.js",
+    "./dist/*.js": "./dist/*.js",
+    "./dist/*.d.ts": "./dist/*.d.ts",
+    "./dist/*": "./dist/*.js",
+    "./*": "./*"
+  },
+  "typesVersions": {
+    "*": {
+      "core": [
+        "dist/core.d.ts"
+      ],
+      "sequelize": [
+        "dist/sequelize.d.ts"
+      ],
+      "graphql": [
+        "dist/graphql.d.ts"
+      ]
+    }
   }
 }

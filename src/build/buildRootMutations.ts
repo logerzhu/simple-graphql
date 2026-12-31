@@ -40,12 +40,12 @@ export default (
       options.output || {},
       context
     )
-    const payloadFields = _.get(options, 'mutation.payloadFields', [])
+    const customFields = _.get(options, 'mutation.payloadFields', {})
 
     mutations[name] = mutationWithClientMutationId({
       name: StringHelper.toInitialUpperCase(name),
       inputFields: inputFields,
-      outputFields: { ...outputFields, ...payloadFields },
+      outputFields: { ...payloadFields, ...outputFields, ...customFields },
       mutateAndGetPayload: context.hookMutationResolve(name, options),
       description: options.description
     })

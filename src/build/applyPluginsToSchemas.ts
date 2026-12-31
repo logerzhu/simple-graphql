@@ -1,16 +1,13 @@
-import {
-  SGBuildConfig,
-  SGBuildOptions,
-  SGPluginConfig,
-  SGPluginOptions
-} from '..'
+import { createPluginOptions } from './buildPlugins'
+import { SGBuildConfig, SGBuildOptions, SGPluginConfig } from '../types'
 import { BaseSGSchema } from '../definition/BaseSGSchema'
 
 export default (
   schemas: Array<BaseSGSchema>,
   plugins: Array<SGPluginConfig>,
   config: SGBuildConfig,
-  buildOptions: SGBuildOptions
+  buildOptions: SGBuildOptions,
+  pluginOptions = createPluginOptions()
 ) => {
   const result: {
     [key: string]: BaseSGSchema
@@ -22,18 +19,7 @@ export default (
   const defaultOptions = buildOptions.defaultPlugin || {}
   plugins.forEach((plugin) => {
     for (const schema of schemas) {
-      let options: SGPluginOptions | null | undefined = ((schema.options || {})
-        .plugin || {})[plugin.name]
-      if (options === undefined) {
-        options = defaultOptions[plugin.name]
-      }
-      if (options === undefined) {
-        if (typeof plugin.defaultOptions === 'function') {
-          options = plugin.defaultOptions(schema)
-        } else {
-          options = plugin.defaultOptions
-        }
-      }
+      const options = pluginOptions(schema, plugin, defaultOptions)
       if (options != null && options.enable && plugin.applyToSchema) {
         plugin.applyToSchema(schema, options, schemaMap, config)
       }

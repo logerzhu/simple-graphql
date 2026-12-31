@@ -1,9 +1,9 @@
 import _ from 'lodash'
-import { GraphQLResolveInfo } from 'graphql'
+import type { SGResolveInfo } from '../../protocol'
 import { SGSchema } from '../../definition'
 import { Selection } from './parseSelections'
 import { Includeable, IncludeOptions, Order, OrderItem } from 'sequelize'
-import { SGContext, SGModel, SGModelCtrl } from '../../index'
+import { SGContext, SGModel, SGModelCtrl } from '../../types'
 
 function fieldToSelection(field: string) {
   const index = field.indexOf('.')
@@ -11,8 +11,8 @@ function fieldToSelection(field: string) {
     return { name: field }
   } else {
     return {
-      name: field.substr(0, index),
-      selections: [fieldToSelection(field.substr(index + 1))]
+      name: field.slice(0, index),
+      selections: [fieldToSelection(field.slice(index + 1))]
     }
   }
 }
@@ -240,7 +240,7 @@ export default function <M extends SGModel>(
     attributes?: Array<string>
     include?: Includeable | Includeable[]
     order?: Order
-    info?: GraphQLResolveInfo
+    info?: SGResolveInfo
     path?: string
     eagerHasMany?: boolean
   }

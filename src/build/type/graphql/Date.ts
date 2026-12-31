@@ -1,9 +1,10 @@
-import { GraphQLError, GraphQLScalarType, Kind } from 'graphql'
+import { createScalar } from '../../graphqlCompat'
+import { GraphQLError, Kind } from 'graphql'
 
-export default new GraphQLScalarType({
+export default createScalar<Date, string>({
   name: 'Date',
 
-  serialize(value) {
+  coerceOutputValue(value) {
     if (typeof value === 'string') {
       const dataTime = Date.parse(value)
       if (isNaN(dataTime)) {
@@ -21,7 +22,7 @@ export default new GraphQLScalarType({
     return value.toJSON()
   },
 
-  parseValue(value) {
+  coerceInputValue(value) {
     if (typeof value === 'string') {
       const dataTime = Date.parse(value)
       if (isNaN(dataTime)) {
@@ -34,11 +35,11 @@ export default new GraphQLScalarType({
     }
   },
 
-  parseLiteral(ast) {
+  coerceInputLiteral(ast) {
     if (ast.kind !== Kind.STRING) {
       throw new GraphQLError(
         'Can only parse strings to dates but got a: ' + ast.kind,
-        [ast]
+        { nodes: ast }
       )
     }
     const dataTime = Date.parse(ast.value)

@@ -1,5 +1,4 @@
-import { FragmentDefinitionNode, SelectionNode } from 'graphql'
-import { SGModel, SGModelCtrl } from '../../index'
+import type { SGFragmentNode, SGSelectionNode } from '../../protocol'
 
 export type Selection = {
   namedType?: string
@@ -8,8 +7,8 @@ export type Selection = {
 }
 
 export default function parseSelections(
-  fragments: { [key: string]: FragmentDefinitionNode },
-  selections?: ReadonlyArray<SelectionNode>,
+  fragments: { [key: string]: SGFragmentNode },
+  selections?: ReadonlyArray<SGSelectionNode>,
   base?: { namedType: string }
 ) {
   const result: Array<Selection> = []
@@ -30,17 +29,14 @@ export default function parseSelections(
           fragment.selectionSet && fragment.selectionSet.selections
         ).forEach((r) => result.push(r))
       } else if (selection.kind === 'InlineFragment') {
-        if (
-          selection.typeCondition &&
-          selection.typeCondition.kind === 'NamedType'
-        ) {
-          const namedType = selection.typeCondition.name.value
-          parseSelections(
+        const typeName = selection.typeCondition?.name.value
+        result.push(
+          ...parseSelections(
             fragments,
-            selection.selectionSet && selection.selectionSet.selections,
-            { namedType: namedType }
-          ).forEach((r) => result.push(r))
-        }
+            selection.selectionSet.selections,
+            typeName ? { namedType: typeName } : base
+          )
+        )
       }
     })
   }

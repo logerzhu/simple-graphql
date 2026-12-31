@@ -1,20 +1,21 @@
 import * as _ from 'lodash'
 
-import StringHelper from '../utils/StringHelper'
+import StringHelper from '../utils/names'
 import {
   SGHookOptionsMap,
   SGInputFieldConfig,
   SGInputFieldConfigMap,
   SGPluginConfig,
   SGPluginOptions
-} from '../index'
+} from '../types'
 
 type SingularQueryOptions = SGPluginOptions & {
+  respectSearchable?: boolean
   name?: string
   hookOptions?: SGHookOptionsMap
 }
 
-declare module '../index' {
+declare module '../types' {
   export interface SGPluginOptionsMap {
     singularQuery?: SingularQueryOptions
   }
@@ -43,9 +44,12 @@ export default {
       }
     }
     _.forOwn(schema.config.fields, (value, key) => {
+      // Keep previously exposed non-unique arguments unless explicitly opted out.
+      const legacy =
+        !options.respectSearchable && value.metadata?.column?.unique !== true
       if (
         value.metadata?.graphql?.hidden !== true &&
-        value.metadata?.column?.unique !== true
+        (legacy || value.metadata?.graphql?.searchable !== false)
       ) {
         if (isModelType(value)) {
           if (!key.endsWith('Id')) {

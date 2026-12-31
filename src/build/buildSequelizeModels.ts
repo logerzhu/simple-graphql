@@ -7,19 +7,34 @@ import Sequelize, {
 import { SGSchema } from '../definition/SGSchema'
 import _ from 'lodash'
 import staticsMethods from './modelStaticsMethod'
-import { BaseSGSchema, SGContext, SGModelCtrl, SGTypeContext } from '../index'
+import { resolveColumn } from './storageTypes'
+import { BaseSGSchema, SGContext, SGModelCtrl, SGTypeContext } from '../types'
 
 function toSequelizeModel(
   sequelize: Sequelize.Sequelize,
   schema: SGSchema,
-  context: SGTypeContext
-): [ModelStatic<Model>, { [key: string]: ModelAttributeColumnOptions }] {
+  context: SGContext,
+  storage: SGTypeContext
+): ModelStatic<Model> {
   const dbDefinition: { [key: string]: ModelAttributeColumnOptions } = {}
 
-  const versionConfig = schema.options.tableOptions?.version
-  let versionField: string | null = null
-  if (versionConfig === true || typeof versionConfig === 'string') {
-    versionField = typeof versionConfig === 'string' ? versionConfig : 'version'
+  // Preserve Sequelize's generated columns, including configured timestamp
+  // names. The schema plugins also expose these as GraphQL fields.
+  const defaults = (
+    sequelize as Sequelize.Sequelize & { options: Sequelize.Options }
+  ).options.define
+  const table = { ...defaults, ...schema.options.tableOptions }
+  const generated = new Set(['id'])
+  if (table.version) {
+    generated.add(typeof table.version === 'string' ? table.version : 'version')
+  }
+  if (table.timestamps !== false) {
+    for (const key of ['createdAt', 'updatedAt', 'deletedAt'] as const) {
+      if (key === 'deletedAt' && !table.paranoid) continue
+      const column = table[key]
+      if (column !== false)
+        generated.add(typeof column === 'string' ? column : key)
+    }
   }
 
   const primaryKey = schema.options.tableOptions?.primaryKey
@@ -33,9 +48,8 @@ function toSequelizeModel(
     }
   }
 
-  const extAttributes: { [key: string]: ModelAttributeColumnOptions } = {}
   _.forOwn(schema.config.fields, (value, key) => {
-    if (key === versionField) return
+    if (generated.has(key)) return
 
     let columnOptions: ModelAttributeColumnOptions | null | undefined = null
 
@@ -48,34 +62,43 @@ function toSequelizeModel(
         type: Sequelize.JSON
       }
     } else if (value.type) {
-      const typeConfig = context.typeConfig(value.type)
-      if (!typeConfig) {
-        throw new Error(`Type "${value.type}" has not register.`)
-      }
-      if (!typeConfig.columnOptions) {
-        throw new Error(`Column type of "${value.type}" is not supported.`)
-      }
-      columnOptions =
-        typeof typeConfig.columnOptions === 'function'
-          ? typeConfig.columnOptions(schema, key, value)
-          : typeConfig.columnOptions
+      columnOptions = resolveColumn(storage, value.type, schema, key, value)
     } else {
       columnOptions = {
         type: Sequelize.JSON
       }
     }
     if (columnOptions) {
-      extAttributes[key] = {
+      dbDefinition[key] = {
         ...columnOptions,
         allowNull: value.nullable !== false,
         ...(value.metadata?.column || {})
       }
     }
   })
-  return [
-    sequelize.define(schema.name, dbDefinition, schema.options.tableOptions),
-    extAttributes
-  ]
+  // A mapped foreign key keeps its public <field>Id alias. Register it
+  // before define() so no post-initialization attribute mutation is required.
+  _.forOwn(schema.config.associations.belongsTo, (config) => {
+    const alias = config.foreignField && config.foreignField + 'Id'
+    const foreignKey = config.foreignKey
+    const name = typeof foreignKey === 'string' ? foreignKey : foreignKey?.name
+    if (alias && name && name !== alias) {
+      // Keep the physical attribute before the alias, as in the original
+      // association-first definition. Both resolve to the same database column.
+      const target = context.schemas[config.target]
+      const keyType =
+        target instanceof SGSchema
+          ? target.options.tableOptions?.primaryKey?.type
+          : undefined
+      dbDefinition[name] ??= { type: keyType ?? Sequelize.INTEGER }
+      dbDefinition[alias] = { type: Sequelize.INTEGER, field: name }
+    }
+  })
+  return sequelize.define(
+    schema.name,
+    dbDefinition,
+    schema.options.tableOptions
+  )
 }
 
 function buildModelAssociations(
@@ -84,10 +107,6 @@ function buildModelAssociations(
     [id: string]: SGModelCtrl
   }
 ) {
-  // 每次associations的改动, 会触发Model.refreshAttributes操作
-  // 如果先初始化associations, 再通过通过Model.rawAttributes / refreshAttributes添加其他字段
-  // 性能大概提升30%
-
   const schemaMap: { [name: string]: BaseSGSchema } = {}
   schemas.forEach((schema) => (schemaMap[schema.name] = schema))
 
@@ -142,14 +161,6 @@ function buildModelAssociations(
         foreignKey: foreignKey,
         targetKey: config.targetKey || 'id'
       })
-      const foreignKeyName =
-        typeof foreignKey === 'string' ? foreignKey : foreignKey.name
-      if (foreignKeyName != config.foreignField + 'Id') {
-        models[schema.name].rawAttributes[config.foreignField + 'Id'] = {
-          type: Sequelize.INTEGER,
-          field: foreignKeyName
-        }
-      }
     })
   }
 }
@@ -157,22 +168,21 @@ function buildModelAssociations(
 export default (
   sequelize: Sequelize.Sequelize,
   schemas: Array<SGSchema>,
-  context: SGContext
+  context: SGContext,
+  storage: SGTypeContext = context
 ): Array<SGModelCtrl> => {
   const result: {
     [id: string]: SGModelCtrl
-  } = {}
-  const extAttributesMap: {
-    [key: string]: { [key: string]: ModelAttributeColumnOptions }
   } = {}
   for (const schema of schemas) {
     if (result[schema.name]) {
       throw new Error(`Schema ${schema.name} already define.`)
     }
-    const [model, extAttributes] = toSequelizeModel(
+    const model = toSequelizeModel(
       schema.sequelize || sequelize,
       schema,
-      context
+      context,
+      storage
     )
     Object.assign(model, {
       sgSchema: schema,
@@ -186,16 +196,7 @@ export default (
       ...schema.config.methods
     })
     result[schema.name] = model as SGModelCtrl
-    extAttributesMap[schema.name] = extAttributes
   }
   buildModelAssociations(schemas, result)
-  return _.values(result).map((model) => {
-    _.toPairs(extAttributesMap[model.name]).forEach(([key, attribute]) => {
-      if (model.rawAttributes[key] == null) {
-        model.rawAttributes[key] = attribute
-      }
-    })
-    ;(model as any).refreshAttributes()
-    return model
-  })
+  return _.values(result)
 }

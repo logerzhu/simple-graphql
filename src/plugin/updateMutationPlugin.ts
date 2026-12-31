@@ -1,5 +1,5 @@
 import _ from 'lodash'
-import StringHelper from '../utils/StringHelper'
+import StringHelper from '../utils/names'
 import {
   SGSchema,
   SGHookOptionsMap,
@@ -7,14 +7,14 @@ import {
   SGInputFieldConfigMap,
   SGPluginConfig,
   SGPluginOptions
-} from '../index'
+} from '../types'
 
 type UpdateMutationOptions = SGPluginOptions & {
   name?: string
   hookOptions?: SGHookOptionsMap
 }
 
-declare module '../index' {
+declare module '../types' {
   export interface SGPluginOptionsMap {
     updateMutation?: UpdateMutationOptions
   }

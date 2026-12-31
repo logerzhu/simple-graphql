@@ -1,29 +1,31 @@
-import { SGPluginConfig, SGPluginOptionsMap, SGModelCtrl } from '..'
+import {
+  invalidateReads,
+  onModelWrite
+} from './modelStaticsMethod/requestCache'
+import { createPluginOptions } from './buildPlugins'
+import { SGPluginConfig, SGPluginOptionsMap, SGModelCtrl } from '../types'
 
 export default (
   models: Array<SGModelCtrl>,
   plugins: Array<SGPluginConfig>,
-  defaultOptions: SGPluginOptionsMap
+  defaultOptions: SGPluginOptionsMap,
+  pluginOptions = createPluginOptions()
 ) => {
   const result: {
     [key: string]: SGModelCtrl
   } = {}
 
   plugins.forEach((plugin) => {
+    if (!plugin.applyToModel) return
     for (const model of models) {
-      let options = ((model.sgSchema.options || {}).plugin || {})[plugin.name]
-      if (options === undefined) {
-        options = defaultOptions[plugin.name]
-      }
-      if (options === undefined) {
-        options = plugin.defaultOptions
-      }
-      if (options != null && options.enable === true && plugin.applyToModel) {
+      const options = pluginOptions(model.sgSchema, plugin, defaultOptions)
+      if (options != null && options.enable === true) {
         plugin.applyToModel(model, options, models)
       }
     }
   })
   models.forEach((model) => {
+    if (!model.withCache) onModelWrite(model, () => invalidateReads(model))
     result[model.name] = model
   })
   return result

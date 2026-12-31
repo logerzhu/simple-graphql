@@ -1,11 +1,11 @@
 import _ from 'lodash'
-import { GraphQLResolveInfo } from 'graphql'
-import { SGModel, SGModelCtrl } from '../../index'
+import type { SGResolveInfo } from '../../protocol'
+import { SGModel, SGModelCtrl } from '../../types'
 import { Selection } from './parseSelections'
 
 export default function <M extends SGModel>(
   this: SGModelCtrl<M>,
-  args: { info?: GraphQLResolveInfo; path: string }
+  args: { info?: SGResolveInfo; path: string }
 ): boolean {
   const dbModel = this
 

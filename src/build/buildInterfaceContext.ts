@@ -1,7 +1,6 @@
-import { GraphQLInterfaceType } from 'graphql'
+import { GraphQLInterfaceType, isObjectType } from 'graphql'
 import { fromGlobalId, nodeDefinitions } from 'graphql-relay'
 import { SGInterfaceContext, SGContext } from '..'
-import { GraphQLObjectType } from 'graphql/type/definition'
 
 export default (context: SGContext): SGInterfaceContext => {
   const interfaces: {
@@ -20,8 +19,8 @@ export default (context: SGContext): SGInterfaceContext => {
       (obj) => {
         const type = obj._fieldType
         const typeConfig = context.typeConfig(type)
-        if (typeConfig?.outputType) {
-          return typeConfig.outputType as GraphQLObjectType
+        if (isObjectType(typeConfig?.outputType)) {
+          return typeConfig.outputType.name
         }
         throw new Error(`Type ${type} not exist.`)
       }

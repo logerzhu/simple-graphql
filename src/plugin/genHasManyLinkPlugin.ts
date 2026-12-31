@@ -5,7 +5,7 @@ import {
   SGInputFieldConfigMap,
   SGPluginConfig,
   SGSchema
-} from '../index'
+} from '../types'
 import Sequelize, { FindOptions } from 'sequelize'
 
 export default {
@@ -103,7 +103,9 @@ export default {
                 })
                 const findOptions: FindOptions = {
                   where: queryOption.where,
-                  bind: queryOption.bind,
+                  ...(Object.keys(queryOption.bind).length
+                    ? { bind: queryOption.bind }
+                    : {}),
                   include: option.include,
                   attributes: option.attributes,
                   order: option.order

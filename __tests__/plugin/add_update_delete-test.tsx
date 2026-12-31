@@ -125,6 +125,13 @@ test('Add/Update/Delete Test', async () => {
   expect(addResult.errors).toBeUndefined()
   const dummy1 = addResult?.data?.addDummy?.addedDummyEdge?.node
 
+  const nodeResult = await executor.exec(
+    'query ($id: ID!) { node(id: $id) { __typename id } }',
+    { id: dummy1.id }
+  )
+  expect(nodeResult.errors).toBeUndefined()
+  expect(nodeResult.data?.node).toEqual({ __typename: 'Dummy', id: dummy1.id })
+
   const updateValues = {
     number: 13.2,
     numbers: [9.0],

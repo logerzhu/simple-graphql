@@ -1,6 +1,5 @@
-import _ from 'lodash'
-import { SGContext, SGModel, SGModelCtrl } from '../../index'
-import { GraphQLResolveInfo } from 'graphql'
+import { SGModel, SGModelCtrl } from '../../types'
+import type { SGResolveInfo } from '../../protocol'
 import {
   BindOrReplacements,
   FindOptions,
@@ -8,35 +7,13 @@ import {
   OrderItem,
   WhereOptions
 } from 'sequelize'
-import { Selection } from './parseSelections'
-import { SGSchema } from '../../definition'
 
-const isPrimaryOrder = (
-  sgContext: SGContext,
-  schema: SGSchema,
-  orderConfig
-) => {
-  if (_.isArray(orderConfig)) {
-    for (let i of orderConfig) {
-      if (i.model && i.as) {
-        if (schema.config.associations.hasMany[i.as]) {
-          return false
-        } else {
-          const config =
-            schema.config.associations.belongsTo[i.as] ||
-            schema.config.associations.hasOne[i.as]
-          if (config) {
-            schema = sgContext.models[config.target].sgSchema
-          } else {
-            return true
-          }
-        }
-      } else {
-        return true
-      }
-    }
+function cursor(value: string | undefined, name: string) {
+  if (value == null) return undefined
+  if (!/^\d+(?:\.0+)?$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    throw new Error(`Invalid ${name} cursor`)
   }
-  return true
+  return Number(value)
 }
 
 export default async function <M extends SGModel>(
@@ -44,11 +21,11 @@ export default async function <M extends SGModel>(
   args: {
     pagination?: {
       after?: string
-      first?: number
+      first?: number | null
       before?: string
       last?: number
     }
-    selectionInfo?: GraphQLResolveInfo
+    selectionInfo?: SGResolveInfo
     include?: Includeable | Includeable[]
     attributes?: Array<string>
     where?: WhereOptions
@@ -70,163 +47,99 @@ export default async function <M extends SGModel>(
   count: number
 }> {
   const dbModel = this
-  const sgContext = dbModel.getSGContext()
-  let {
+  const {
     pagination = {},
-    include = [],
+    selectionInfo: info,
     where = {},
-    attributes,
-    bind = [],
+    bind,
     subQuery
   } = args
-  let { after, first = 100, before, last } = pagination
+  const { first, last } = pagination
+  for (const size of [first, last]) {
+    if (size != null && (!Number.isSafeInteger(size) || size < 0)) {
+      throw new Error('first and last must be non-negative integers')
+    }
+  }
+  const after = cursor(pagination.after, 'after') ?? 0
+  // Existing clients may send an empty before cursor for the last page.
+  const before =
+    pagination.before === '' ? undefined : cursor(pagination.before, 'before')
+  const order = [...(args.order || [])]
+  if (
+    !order.some(
+      (item) => item === 'id' || (Array.isArray(item) && item[0] === 'id')
+    )
+  ) {
+    order.push(['id', 'ASC'])
+  }
 
   const option = dbModel.resolveQueryOption({
-    info: args.selectionInfo,
+    info,
     path: 'edges.node',
-    include: include,
-    order: args.order || [['id', 'ASC']],
-    attributes: attributes
+    include: args.include,
+    order,
+    attributes: args.attributes
   })
-  include = option.include
-  let order = option.order
-  attributes = option.attributes
-
-  const getSelections = (info?: GraphQLResolveInfo) => {
-    if (!info) {
-      return []
-    }
-    const fragments = info.fragments || {}
-    let selections: Selection[] = []
-
-    ;(info.fieldNodes || []).forEach((node) => {
-      selections = _.union(
-        selections,
-        dbModel.parseSelections(
-          fragments,
-          node.selectionSet && node.selectionSet.selections
-        )
-      )
-    })
-    return selections
-  }
-
-  // 如果需要获取后面分页 或者 count 值,才需要计算
+  const selected = info?.fieldNodes?.flatMap((node) =>
+    dbModel.parseSelections(info.fragments || {}, node.selectionSet?.selections)
+  )
+  const needRows = !selected || selected.some((s) => s.name === 'edges')
   const needCount =
+    !selected ||
     last != null ||
-    before != null ||
-    getSelections(args.selectionInfo).find(
-      (s) => s.name === 'count' || s.name.startsWith('pageInfo')
-    ) != null
+    pagination.before != null ||
+    selected.some((s) => s.name === 'count' || s.name === 'pageInfo')
 
-  const getCountResult = async () => {
-    if (!needCount) {
-      return 0
-    } else {
-      return dbModel.withCache
-        ? await dbModel.withCache().count({
-            distinct: true,
-            include: include,
-            where: where
-            // bind: bind  #TODO 需要测试
-          })
-        : await dbModel.count({
-            distinct: true,
-            include: include,
-            where: where
-            // bind: bind  #TODO 需要测试
-          })
-    }
+  const cache = dbModel.withCache?.()
+  // Even an empty bind array activates Sequelize's $placeholder scanner.
+  const common = {
+    include: option.include,
+    where,
+    ...(bind && Object.keys(bind).length ? { bind } : {})
   }
-  const count = await getCountResult()
-
-  if (last != null || before != null) {
-    first = last || 100
-    before = before || '' + (count + 1)
-    after = '' + (count - (parseInt(before) - 1))
-    order = order.map((orderItem) => {
-      if (Array.isArray(orderItem)) {
-        const revertItem = [...orderItem]
-        if (isPrimaryOrder(sgContext, dbModel.sgSchema, revertItem)) {
-          switch (
-            (revertItem[revertItem.length - 1] as string).toLocaleUpperCase()
-          ) {
-            case 'ASC':
-              revertItem[revertItem.length - 1] = 'DESC'
-              break
-            case 'DESC':
-              revertItem[revertItem.length - 1] = 'ASC'
-              break
-            default:
-              revertItem.push('DESC')
-          }
-        }
-      }
-      return orderItem
-    })
+  let count = 0
+  if (needCount) {
+    const countOptions = { ...common, distinct: true }
+    count = cache
+      ? await cache.count(countOptions)
+      : await dbModel.count(countOptions)
   }
 
-  const offset = Math.max(after != null ? parseInt(after) : 0, 0)
-
-  const getRows = async function () {
-    if (
-      dbModel.hasSelection({
-        info: args.selectionInfo,
-        path: 'edges'
-      })
-    ) {
-      const findOptions: FindOptions = {
-        include: include,
-        where: where,
-        attributes: attributes,
-        bind: bind,
-        order: order,
-        limit: first,
-        offset: offset,
-        subQuery: subQuery
-      }
-      return dbModel.withCache
-        ? await dbModel.withCache().findAll(findOptions)
-        : await dbModel.findAll(findOptions)
-    }
-    return []
+  // Cursors are one-based. Slice the ordered window [start, end) in the
+  // original order so that sorting of eager-loaded children stays intact.
+  let start = after
+  let end = needCount ? count : Infinity
+  if (before != null) end = Math.min(end, Math.max(0, before - 1))
+  if (first != null) end = Math.min(end, start + first)
+  if (last != null) start = Math.max(start, end - last)
+  if (first == null && last == null) {
+    if (pagination.before != null) start = Math.max(start, end - 100)
+    else if (first === undefined) end = Math.min(end, start + 100)
   }
-  const rows = await getRows()
-
-  let index = 0
-  if (last || before) {
-    return {
-      pageInfo: {
-        startCursor: count - (offset + rows.length) + 1,
-        endCursor: count - offset,
-        hasPreviousPage: count - (offset + rows.length) > 0,
-        hasNextPage: offset > 0
-      },
-      edges: rows
-        .map((node) => {
-          return {
-            node: node,
-            cursor: count - offset - ++index + 1
-          }
-        })
-        .reverse(),
-      count: count
+  const limit = Math.max(0, end - start)
+  let rows: M[] = []
+  if (needRows && limit > 0) {
+    const findOptions: FindOptions = {
+      ...common,
+      attributes: !info && !args.attributes ? undefined : option.attributes,
+      order: option.order,
+      ...(Number.isFinite(limit) ? { limit } : {}),
+      offset: start,
+      subQuery
     }
-  } else {
-    return {
-      pageInfo: {
-        startCursor: offset + 1,
-        endCursor: offset + rows.length,
-        hasPreviousPage: offset > 0,
-        hasNextPage: offset + rows.length < count
-      },
-      edges: rows.map((node) => {
-        return {
-          node: node,
-          cursor: offset + ++index
-        }
-      }),
-      count: count
-    }
+    rows = cache
+      ? await cache.findAll(findOptions)
+      : await dbModel.findAll(findOptions)
+  }
+  const length = needRows ? rows.length : limit
+  return {
+    pageInfo: {
+      startCursor: start + 1,
+      endCursor: start + length,
+      hasPreviousPage: start > 0,
+      hasNextPage: start + length < count
+    },
+    edges: rows.map((node, index) => ({ node, cursor: start + index + 1 })),
+    count
   }
 }

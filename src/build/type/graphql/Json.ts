@@ -1,42 +1,34 @@
-import { GraphQLScalarType, Kind } from 'graphql'
+import { createScalar, embeddedValue } from '../../graphqlCompat'
+import { Kind, ValueNode, valueFromASTUntyped } from 'graphql'
 
-function astToJson(ast) {
-  if (ast.kind === Kind.INT) {
-    return parseInt(ast.value)
-  }
-  if (ast.kind === Kind.FLOAT) {
-    return parseFloat(ast.value)
-  }
-  if (ast.kind === Kind.STRING) {
-    return ast.value
-  }
-  if (ast.kind === Kind.BOOLEAN) {
-    return ast.value === 'true' || ast.value === true
+function coerceInputLiteral(
+  ast: ValueNode,
+  variables?: Record<string, unknown> | null
+): any {
+  const embedded = embeddedValue(ast)
+  if (embedded !== undefined) return embedded
+  if (ast.kind === Kind.OBJECT) {
+    // Define own data properties, even for keys like __proto__.
+    return Object.fromEntries(
+      ast.fields.map((field) => [
+        field.name.value,
+        coerceInputLiteral(field.value, variables)
+      ])
+    )
   }
   if (ast.kind === Kind.LIST) {
-    return ast.values.map(astToJson)
+    return ast.values.map((value) => coerceInputLiteral(value, variables))
   }
-  if (ast.kind === Kind.ENUM) {
-    return ast.value
-  }
-  if (ast.kind === Kind.OBJECT) {
-    const result = {}
-    ast.fields.forEach((field) => {
-      result[field.name.value] = astToJson(field.value)
-    })
-    return result
-  }
+  return valueFromASTUntyped(ast, variables)
 }
 
-export default new GraphQLScalarType({
+export default createScalar<any, unknown>({
   name: 'Json',
-  serialize(value) {
+  coerceOutputValue(value) {
     return value
   },
-  parseValue(value) {
+  coerceInputValue(value) {
     return value
   },
-  parseLiteral(ast) {
-    return astToJson(ast)
-  }
+  coerceInputLiteral
 })

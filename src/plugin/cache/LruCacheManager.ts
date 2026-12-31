@@ -1,6 +1,27 @@
 import { LRUMap } from 'lru_map'
 import { SGCacheManager } from './SGCacheManager'
 
+class ExpiringValue {
+  constructor(
+    readonly value: any,
+    readonly expiresAt: number
+  ) {}
+}
+
+// Glob syntax used by SGCacheManager.del, including ranges and negated sets.
+function glob(pattern: string) {
+  const source = pattern.replace(
+    /\[\^?[^\]]+\]|[.*+?^${}()|[\]\\]/g,
+    (token) => {
+      if (token === '*') return '.*'
+      if (token === '?') return '.'
+      if (token.length > 1) return token
+      return '\\' + token
+    }
+  )
+  return new RegExp('^' + source + '$')
+}
+
 export class LruCacheManager extends SGCacheManager {
   cacheMap: LRUMap<string, any>
 
@@ -9,23 +30,31 @@ export class LruCacheManager extends SGCacheManager {
     this.cacheMap = new LRUMap<string, any>(limit)
   }
 
-  async get(key) {
-    return this.cacheMap.get(key)
+  async get(key: any) {
+    const entry = this.cacheMap.get(key)
+    if (!(entry instanceof ExpiringValue)) return entry
+    if (Date.now() < entry.expiresAt) return entry.value
+    this.cacheMap.delete(key)
+    return undefined
   }
 
-  async set(key, value, expire) {
-    this.cacheMap.set(key, value)
-  }
-
-  async del(pattern) {
-    const regExp = new RegExp(
-      pattern.replace(/\./g, '.').replace(/\*/g, '.*').replace(/\?/g, '.')
+  // Positive TTLs use seconds. No timer or auxiliary map survives LRU eviction.
+  async set(key: any, value: any, expire?: any) {
+    this.cacheMap.set(
+      key,
+      expire && expire > 0
+        ? new ExpiringValue(value, Date.now() + expire * 1000)
+        : value
     )
+  }
+
+  async del(pattern: any) {
+    const matches = glob(String(pattern))
     let count = 0
-    for (let [key, value] of this.cacheMap) {
-      if (regExp.test(key)) {
+    for (const [key] of this.cacheMap) {
+      if (matches.test(key)) {
         this.cacheMap.delete(key)
-        count = count + 1
+        count++
       }
     }
     return count

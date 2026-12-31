@@ -1,49 +1,59 @@
-import Sequelize, { FindOptions, Includeable } from 'sequelize'
+import { copyResult, requestEntry } from './requestCache'
+import { FindOptions, Op } from 'sequelize'
 import DataLoader from 'dataloader'
-import { GraphQLResolveInfo } from 'graphql'
+import type { SGResolveInfo } from '../../protocol'
 import getFindOptionsKey from '../../plugin/cache/getFindOptionsKey'
-import { SGModel, SGModelCtrl, SGResolveContext } from '../../index'
+import { SGModel, SGModelCtrl, SGResolveContext } from '../../types'
 
 export default async function <M extends SGModel>(
   this: SGModelCtrl<M>,
   id: number | string,
   options: FindOptions,
   context: SGResolveContext,
-  info: GraphQLResolveInfo,
+  info: SGResolveInfo,
   path?: string
 ): Promise<M | null> {
   const dbModel = this
-
-  if (context == null) context = {}
-  if (!context.dataloaderMap) context.dataloaderMap = {}
-
-  const option = dbModel.resolveQueryOption({
+  const selection = dbModel.resolveQueryOption({
     attributes: options.attributes as string[],
-    include: options.include as Includeable[],
-    info: info,
-    path: path
+    include: options.include,
+    order: options.order,
+    info,
+    path
   })
+  const query = { ...options, ...selection }
+  const where = (idCondition) =>
+    options.where ? { [Op.and]: [options.where, idCondition] } : idCondition
 
-  const key = `${dbModel.name}.findByPk|${getFindOptionsKey(dbModel, option)}`
-
-  if (!context.dataloaderMap[key]) {
-    context.dataloaderMap[key] = new DataLoader(async function (ids) {
-      const condition = {
-        where: {
-          id: { [Sequelize.Op.in]: ids }
-        },
-        include: option.include,
-        attributes: option.attributes
-      }
-      const mapResult = (records) =>
-        ids.map((id) => records.find((r) => r.id + '' === id + ''))
-      if (dbModel.withCache) {
-        return mapResult(await dbModel.withCache().findAll(condition))
-      } else {
-        return mapResult(await dbModel.findAll(condition))
-      }
-    })
+  const hash = getFindOptionsKey(dbModel, query)
+  // A per-record limit, lock or transaction cannot be shared by a batch.
+  if (!hash || query.limit != null || query.offset != null || query.group) {
+    return dbModel.findOne({
+      ...query,
+      where: where({ id })
+    }) as Promise<M | null>
   }
 
-  return context.dataloaderMap[key].load(id)
+  context ??= {}
+  const loaders = (context.dataloaderMap ??= {})
+  const key = `${dbModel.name}.findByPk|${hash}`
+  const cache = dbModel.withCache?.()
+  const loader = requestEntry(
+    dbModel,
+    loaders,
+    key,
+    () =>
+      new DataLoader<string | number, M | null>(async (ids) => {
+        // Shared caches manage their own TTL. Only retain batches in request-only mode.
+        if (cache && loaders[key] === loader) delete loaders[key]
+        const condition = { ...query, where: where({ id: { [Op.in]: ids } }) }
+        const rows = cache
+          ? await cache.findAll(condition)
+          : await dbModel.findAll(condition)
+        const byId = new Map(rows.map((row) => [String(row.id), row as M]))
+        return ids.map((id) => byId.get(String(id)) ?? null)
+      })
+  )
+  const row = await loader.load(id)
+  return cache ? row : copyResult(dbModel, row, query.include)
 }

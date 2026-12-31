@@ -1,5 +1,5 @@
 import _ from 'lodash'
-import { SGSchema, SGPluginConfig } from '../index'
+import { SGSchema, SGPluginConfig } from '../types'
 
 export default {
   name: 'genHasOneLink',
@@ -29,8 +29,8 @@ export default {
                   {
                     where: {
                       ...{ ...(config.scope || {}) },
-                      [<string>config.foreignKey ||
-                      config.foreignField + 'Id']: root.id
+                      [<string>config.foreignKey || config.foreignField + 'Id']:
+                        root.id
                     }
                   },
                   context,
