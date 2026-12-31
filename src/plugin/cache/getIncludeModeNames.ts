@@ -4,7 +4,6 @@ import {
   Includeable,
   IncludeOptions
 } from 'sequelize'
-import _ from 'lodash'
 
 export default (options?: FindOptions | CountOptions) => {
   if (!options) {
@@ -27,5 +26,5 @@ export default (options?: FindOptions | CountOptions) => {
     }
   }
   addInclude(options.include)
-  return complete ? _.uniq(ins).sort() : null
+  return complete ? [...new Set(ins)].sort() : null
 }

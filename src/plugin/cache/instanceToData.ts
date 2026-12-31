@@ -1,11 +1,9 @@
-import { cloneDeepWith } from 'lodash'
+import { cloneData } from '../../utils/clone'
 import { SGModel } from '../../types'
 
 // Sequelize may return dataValues itself. Copy buffers as well as nested JSON.
 export function snapshot<T>(data: T): T {
-  return cloneDeepWith(data, (value) =>
-    Buffer.isBuffer(value) ? Buffer.from(value) : undefined
-  )
+  return cloneData(data)
 }
 
 export default function instanceToData(instance: SGModel | null) {

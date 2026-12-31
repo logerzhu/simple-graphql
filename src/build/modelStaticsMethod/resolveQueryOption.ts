@@ -1,9 +1,19 @@
-import _ from 'lodash'
 import type { SGResolveInfo } from '../../protocol'
 import { SGSchema } from '../../definition'
 import { Selection } from './parseSelections'
 import { Includeable, IncludeOptions, Order, OrderItem } from 'sequelize'
 import { SGContext, SGModel, SGModelCtrl } from '../../types'
+
+// Union preserves the first occurrence of each serialized order expression.
+function mergeOrders(...orders: OrderItem[][]): OrderItem[] {
+  const seen = new Set<string>()
+  return orders.flat().filter((item) => {
+    const key = JSON.stringify(item)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
 
 function fieldToSelection(field: string) {
   const index = field.indexOf('.')
@@ -156,7 +166,7 @@ const buildQueryOption = function (args: {
       if (
         hasManyConfig?.outputStructure === 'Array' &&
         (hasManyConfig.conditionFields == null ||
-          _.keys(hasManyConfig.conditionFields).length === 0)
+          Object.keys(hasManyConfig.conditionFields).length === 0)
       ) {
         config = hasManyConfig
         // add hasManyConfig order config
@@ -205,11 +215,7 @@ const buildQueryOption = function (args: {
       if (exit) {
         exit.include = option.include
         exit.attributes = option.attributes
-        additionOrder = _.unionBy(
-          additionOrder,
-          option.additionOrder,
-          JSON.stringify
-        )
+        additionOrder = mergeOrders(additionOrder, option.additionOrder)
       } else {
         include.push({
           model: sgContext.models[config.target],
@@ -218,11 +224,7 @@ const buildQueryOption = function (args: {
           attributes: option.attributes,
           required: false
         })
-        additionOrder = _.unionBy(
-          additionOrder,
-          option.additionOrder,
-          JSON.stringify
-        )
+        additionOrder = mergeOrders(additionOrder, option.additionOrder)
       }
     }
   }
@@ -266,28 +268,30 @@ export default function <M extends SGModel>(
 
   if (info?.fieldNodes) {
     info.fieldNodes.forEach((node) => {
-      selections = _.union(
-        selections,
-        dbModel.parseSelections(
-          fragments,
-          node.selectionSet && node.selectionSet.selections
-        )
-      )
+      selections = [
+        ...new Set([
+          ...selections,
+          ...dbModel.parseSelections(
+            fragments,
+            node.selectionSet && node.selectionSet.selections
+          )
+        ])
+      ]
     })
   }
 
   if (path) {
     path.split('.').forEach((p) => {
-      selections = _.flatten(
-        selections.filter((s) => s.name === p).map((t) => t.selections || [])
-      )
+      selections = selections
+        .filter((s) => s.name === p)
+        .flatMap((t) => t.selections || [])
     })
   }
 
   selections = [
     ...selections,
-    ..._.union(attributes || [], getOrderFields(order)).map((field) =>
-      fieldToSelection(field)
+    ...[...new Set([...(attributes || []), ...getOrderFields(order)])].map(
+      (field) => fieldToSelection(field)
     )
   ]
 
@@ -305,6 +309,6 @@ export default function <M extends SGModel>(
   return {
     include: option.include,
     attributes: option.attributes,
-    order: _.unionBy(mainOrder, option.additionOrder, JSON.stringify)
+    order: mergeOrders(mainOrder, option.additionOrder)
   }
 }

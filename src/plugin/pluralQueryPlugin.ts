@@ -1,4 +1,4 @@
-import _ from 'lodash'
+import { mapValues } from '../utils/objects'
 import Sequelize from 'sequelize'
 import arrayContains from './arrayContains'
 import StringHelper from '../utils/names'
@@ -101,93 +101,90 @@ const getSearchFields = (
       mapper: (option: QueryOption, argValue: any, context: SGContext) => void
     }
   } = {}
-  _.forOwn(
-    {
-      id: { type: schema.name + 'Id' } as SGColumnFieldConfig,
-      ...schema.config.fields,
-      ...additionFields
-    },
-    (value, key: string) => {
-      if (isModelType(value)) {
-        if (!key.endsWith('Id')) {
-          key = key + 'Id'
-        }
+  Object.entries({
+    id: { type: schema.name + 'Id' } as SGColumnFieldConfig,
+    ...schema.config.fields,
+    ...additionFields
+  }).forEach(([key, value]) => {
+    if (isModelType(value)) {
+      if (!key.endsWith('Id')) {
+        key = key + 'Id'
       }
-      if (
-        value.metadata?.graphql?.hidden !== true &&
-        value.metadata?.graphql?.searchable !== false
-      ) {
-        if (value.metadata?.graphql?.mapper) {
-          //自定义mapper不需要扩展查询类型
-          searchFields[key] = {
-            definition: {
-              ...value,
-              nullable: true,
-              metadata: { description: value.metadata?.description }
-            },
-            mapper: value.metadata?.graphql?.mapper
-          }
-        } else {
-          searchFields[key] = {
-            definition: advanceType({
-              ...value,
-              nullable: true,
-              metadata: { description: value.metadata?.description }
-            }),
-            mapper(option, argValue, sgContext) {
-              if (argValue === undefined) return
-              const conditions = (option.where[Sequelize.Op.and] ??= [])
-              if (argValue == null || typeof argValue === 'boolean') {
-                conditions.push({ [key]: argValue })
-                return
-              }
+    }
+    if (
+      value.metadata?.graphql?.hidden !== true &&
+      value.metadata?.graphql?.searchable !== false
+    ) {
+      if (value.metadata?.graphql?.mapper) {
+        //自定义mapper不需要扩展查询类型
+        searchFields[key] = {
+          definition: {
+            ...value,
+            nullable: true,
+            metadata: { description: value.metadata?.description }
+          },
+          mapper: value.metadata?.graphql?.mapper
+        }
+      } else {
+        searchFields[key] = {
+          definition: advanceType({
+            ...value,
+            nullable: true,
+            metadata: { description: value.metadata?.description }
+          }),
+          mapper(option, argValue, sgContext) {
+            if (argValue === undefined) return
+            const conditions = (option.where[Sequelize.Op.and] ??= [])
+            if (argValue == null || typeof argValue === 'boolean') {
+              conditions.push({ [key]: argValue })
+              return
+            }
 
-              for (const op of Object.keys(argValue)) {
-                const operand = argValue[op]
-                if (op === 'contains') {
-                  conditions.push(
-                    arrayContains(
-                      sgContext.models[schema.name],
-                      key,
-                      operand,
-                      option.bind
-                    )
+            for (const op of Object.keys(argValue)) {
+              const operand = argValue[op]
+              if (op === 'contains') {
+                conditions.push(
+                  arrayContains(
+                    sgContext.models[schema.name],
+                    key,
+                    operand,
+                    option.bind
                   )
-                } else if (
-                  op === 'betweenRange' ||
-                  op === 'notBetweenRange' ||
-                  op === 'between' ||
-                  op === 'notBetween'
+                )
+              } else if (
+                op === 'betweenRange' ||
+                op === 'notBetweenRange' ||
+                op === 'between' ||
+                op === 'notBetween'
+              ) {
+                // The legacy scalar is a closed range with equal endpoints.
+                const legacy =
+                  !betweenAsList && (op === 'between' || op === 'notBetween')
+                const pair = legacy ? [operand, operand] : operand
+                if (
+                  !Array.isArray(pair) ||
+                  pair.length !== 2 ||
+                  pair.some((v) => v == null)
                 ) {
-                  // The legacy scalar is a closed range with equal endpoints.
-                  const legacy =
-                    !betweenAsList && (op === 'between' || op === 'notBetween')
-                  const pair = legacy ? [operand, operand] : operand
-                  if (
-                    !Array.isArray(pair) ||
-                    pair.length !== 2 ||
-                    pair.some((v) => v == null)
-                  ) {
-                    throw new Error(
-                      `${key}.${op} requires two non-null endpoints`
-                    )
-                  }
-                  const operator = op.startsWith('not')
-                    ? Sequelize.Op.notBetween
-                    : Sequelize.Op.between
-                  conditions.push({ [key]: { [operator]: pair } })
-                } else {
-                  conditions.push({
-                    [key]: comparison(op, operand, option.bind)
-                  })
+                  throw new Error(
+                    `${key}.${op} requires two non-null endpoints`
+                  )
                 }
+                const operator = op.startsWith('not')
+                  ? Sequelize.Op.notBetween
+                  : Sequelize.Op.between
+                conditions.push({ [key]: { [operator]: pair } })
+              } else {
+                conditions.push({
+                  [key]: comparison(op, operand, option.bind)
+                })
               }
             }
           }
         }
       }
     }
-  )
+  })
   return searchFields
 }
 
@@ -228,14 +225,14 @@ export default {
           hookOptions: config.hookOptions,
           output: { type: schema.name + 'Connection' },
           input: {
-            ...(_.keys(searchFields).length > 0
+            ...(Object.keys(searchFields).length > 0
               ? {
                   condition: {
                     elements: {
-                      properties: _.mapValues(searchFields, (fieldConfig) => {
-                        const { mapper, definition } = fieldConfig
-                        return definition
-                      })
+                      properties: mapValues(
+                        searchFields,
+                        (fieldConfig) => fieldConfig.definition
+                      )
                     },
                     metadata: {
                       description: 'Query Condition'
@@ -247,7 +244,7 @@ export default {
               elements: {
                 properties: {
                   field: {
-                    enum: _.keys(searchFields)
+                    enum: Object.keys(searchFields)
                   },
                   order: {
                     enum: ['ASC', 'DESC']
@@ -278,7 +275,7 @@ export default {
               for (const c of condition) {
                 if (c == null) throw new Error('condition cannot contain null')
                 queryOption.where = {}
-                for (const key of _.keys(searchFields)) {
+                for (const key of Object.keys(searchFields)) {
                   await searchFields[key].mapper(queryOption, c[key], sgContext)
                 }
                 if (queryOption.where[Sequelize.Op.and]) {

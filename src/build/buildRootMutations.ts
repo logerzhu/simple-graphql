@@ -1,5 +1,4 @@
 import * as graphql from 'graphql'
-import _ from 'lodash'
 import toGraphQLFieldConfigMap from '../transformer/toGraphQLFieldConfigMap'
 import toGraphQLInputFieldConfigMap from '../transformer/toGraphQLInputFieldConfigMap'
 import StringHelper from '../utils/StringHelper'
@@ -40,7 +39,12 @@ export default (
       options.output || {},
       context
     )
-    const customFields = _.get(options, 'mutation.payloadFields', {})
+    const customFields =
+      (
+        options as SGMutationConfig & {
+          mutation?: { payloadFields?: typeof payloadFields }
+        }
+      ).mutation?.payloadFields ?? {}
 
     mutations[name] = mutationWithClientMutationId({
       name: StringHelper.toInitialUpperCase(name),
@@ -51,7 +55,7 @@ export default (
     })
   }
   for (let mutationConfigMap of mutationConfigMaps) {
-    _.forOwn(mutationConfigMap, (value, key) => {
+    Object.entries(mutationConfigMap ?? {}).forEach(([key, value]) => {
       addMutation(key, value)
     })
   }

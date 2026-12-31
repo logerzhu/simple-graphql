@@ -1,4 +1,3 @@
-import _ from 'lodash'
 import { SGColumnFieldConfig, SGModel, SGModelCtrl } from '../../types'
 
 type Selection = {
@@ -29,7 +28,7 @@ export default function <M extends SGModel>(
   }
 
   const push = (array, element) => {
-    if (_.indexOf(array, element) === -1) {
+    if (!array.includes(element)) {
       array.push(element)
       return true
     } else {
@@ -58,7 +57,7 @@ export default function <M extends SGModel>(
       hasManyConfig &&
       hasManyConfig.outputStructure === 'Array' &&
       (hasManyConfig.conditionFields == null ||
-        _.keys(hasManyConfig.conditionFields).length === 0)
+        Object.keys(hasManyConfig.conditionFields).length === 0)
     ) {
       const order = hasManyConfig.order || [['id', 'ASC']]
       if (Array.isArray(order)) {
@@ -87,7 +86,7 @@ export default function <M extends SGModel>(
         }
       } else {
         // if no dependentFields, default depend all field
-        _.forOwn(schema.config.fields, (value, key) => {
+        Object.entries(schema.config.fields).forEach(([key, value]) => {
           push(option.attributes, getFieldName(key, value))
         })
       }
@@ -100,7 +99,7 @@ export default function <M extends SGModel>(
       if (fieldConfig) {
         push(option.attributes, getFieldName(fieldName, fieldConfig))
       } else if (fieldName === '*') {
-        _.forOwn(schema.config.fields, (value, key) => {
+        Object.entries(schema.config.fields).forEach(([key, value]) => {
           push(option.attributes, getFieldName(key, value))
         })
       }
@@ -122,7 +121,7 @@ export default function <M extends SGModel>(
   }
 
   return {
-    attributes: _.uniq(option.attributes),
+    attributes: [...new Set(option.attributes)],
     additionSelections: option.additionFields.map((field) =>
       fieldToSelection(field)
     )

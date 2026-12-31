@@ -1,5 +1,3 @@
-import * as _ from 'lodash'
-
 import StringHelper from '../utils/names'
 import {
   SGHookOptionsMap,
@@ -43,7 +41,7 @@ export default {
         }
       }
     }
-    _.forOwn(schema.config.fields, (value, key) => {
+    Object.entries(schema.config.fields).forEach(([key, value]) => {
       // Keep previously exposed non-unique arguments unless explicitly opted out.
       const legacy =
         !options.respectSearchable && value.metadata?.column?.unique !== true

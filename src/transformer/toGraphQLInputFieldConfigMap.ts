@@ -1,4 +1,4 @@
-import _ from 'lodash'
+import { mapValues } from '../utils/objects'
 
 import {
   GraphQLEnumType,
@@ -71,7 +71,7 @@ const toGraphQLInputFieldConfigMap = function (
         type: new GraphQLEnumType({
           name:
             StringHelper.toInitialUpperCase(toTypeName(name, path)) + 'Input',
-          values: _.fromPairs(
+          values: Object.fromEntries(
             [...field.enum].map((f) => [f, { value: f, description: f }])
           )
         })
@@ -92,7 +92,7 @@ const toGraphQLInputFieldConfigMap = function (
       }
     }
     if (field.properties) {
-      if (_.keys(field.properties).length > 0) {
+      if (Object.keys(field.properties).length > 0) {
         return makeNonNull({
           type: new GraphQLInputObjectType({
             name:
@@ -114,9 +114,9 @@ const toGraphQLInputFieldConfigMap = function (
         type: unionInputType({
           name:
             StringHelper.toInitialUpperCase(toTypeName(name, path)) + 'Input',
-          inputValueTypes: _.mapValues(
+          inputValueTypes: mapValues(
             field.mapping,
-            (options, key) => {
+            (options) => {
               const inputType = inputFieldConfig(options.type)
               if (inputType) {
                 return inputType.type
@@ -133,7 +133,7 @@ const toGraphQLInputFieldConfigMap = function (
 
   const fieldMap: GraphQLInputFieldConfigMap = {}
 
-  _.forOwn(fields, (value, key) => {
+  Object.entries(fields ?? {}).forEach(([key, value]) => {
     if (value.metadata?.graphql?.hidden) {
       // Hidden field, ignore
       // Have resolve method, ignore

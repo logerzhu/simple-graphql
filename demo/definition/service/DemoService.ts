@@ -1,5 +1,4 @@
 import {SGService} from '../../../src'
-import _ from 'lodash'
 
 declare module '../../../src/index' {
   interface SGServiceMap {
@@ -12,6 +11,6 @@ export default class DemoService extends SGService {
 
   getServiceKeys() {
     const sgContext = this.getSGContext()
-    return _.keys(sgContext.services)
+    return Object.keys(sgContext.services)
   }
 }

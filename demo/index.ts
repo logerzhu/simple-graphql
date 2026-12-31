@@ -1,4 +1,4 @@
-import express from 'express'
+import { createServer } from 'node:http'
 import { createYoga } from 'graphql-yoga'
 
 import schema from './schema'
@@ -15,12 +15,10 @@ async function startServer() {
   })
   await initData(sequelize)
 
-  const app = express()
   const yoga = createYoga({ schema, graphqlEndpoint: '/graphql', cors: false })
-  app.use(yoga.graphqlEndpoint, yoga)
 
   console.log('GraphQL Server is now running on http://localhost:4000/graphql')
-  const server = app.listen(4000)
+  const server = createServer(yoga).listen(4000)
 
   const graphqlWS = new WebSocketServer({ noServer: true })
 

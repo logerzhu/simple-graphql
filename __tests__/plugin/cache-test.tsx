@@ -1,5 +1,6 @@
 import { Op } from 'sequelize'
 import { LruCacheManager } from '../../src'
+import { snapshot } from '../../src/plugin/cache/instanceToData'
 import { queryFixture, selection } from '../queryFixture'
 
 describe('查询缓存和批量加载', () => {
@@ -154,4 +155,51 @@ test('LRU 过期时间按秒计算，覆盖值重置原过期时间', async () =
   } finally {
     now.mockRestore()
   }
+})
+
+test('LRU 读取与覆盖更新最近使用顺序，并按容量淘汰', async () => {
+  const cache = new LruCacheManager(2)
+  await cache.set('a', 1)
+  await cache.set('b', 2)
+  expect(await cache.get('a')).toBe(1)
+  await cache.set('c', 3)
+  expect(await cache.get('b')).toBeUndefined()
+  await cache.set('a', 4)
+  await cache.set('d', 5)
+  expect(await cache.get('c')).toBeUndefined()
+  expect([...cache.cacheMap]).toEqual([
+    ['a', 4],
+    ['d', 5]
+  ])
+  expect(cache.cacheMap.size).toBe(2)
+  const empty = new LruCacheManager(0)
+  await empty.set('a', 1)
+  expect(empty.cacheMap.size).toBe(0)
+})
+
+test('缓存快照独立复制嵌套内容、日期、Buffer 和符号键，保留循环引用', () => {
+  const key = Symbol('key')
+  const entry = { value: 'original' }
+  const source = {
+    nested: [entry],
+    date: new Date('2026-01-01'),
+    bytes: Buffer.from([1, 2]),
+    [key]: entry,
+    map: new Map([['entry', entry]]),
+    set: new Set([entry]),
+    self: undefined as unknown
+  }
+  source.self = source
+  const copy = snapshot(source)
+  expect(copy.self).toBe(copy)
+  expect(copy[key]).toBe(copy.nested[0])
+  expect(copy.map.get('entry')).toBe(copy[key])
+  expect(copy.set.has(copy[key])).toBe(true)
+  expect(Buffer.isBuffer(copy.bytes)).toBe(true)
+  copy.nested[0].value = 'changed'
+  copy.date.setUTCFullYear(2027)
+  copy.bytes[0] = 9
+  expect(source.nested[0].value).toBe('original')
+  expect(source.date.getUTCFullYear()).toBe(2026)
+  expect(source.bytes[0]).toBe(1)
 })

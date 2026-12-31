@@ -1,4 +1,3 @@
-import _ from 'lodash'
 import {
   SGHookOptionsMap,
   SGInputFieldConfig,
@@ -34,7 +33,7 @@ export default {
     const isModelType = (fieldOptions: SGInputFieldConfig) =>
       fieldOptions.type && schemas[fieldOptions.type] != null
 
-    _.forOwn(schema.config.fields, (value, key) => {
+    Object.entries(schema.config.fields).forEach(([key, value]) => {
       if (isModelType(value)) {
         if (!key.endsWith('Id')) {
           key = key + 'Id'
@@ -66,7 +65,7 @@ export default {
           const dbModel = sgContext.models[schema.name]
           const attrs = {}
 
-          _.forOwn(schema.config.fields, (value, key) => {
+          Object.entries(schema.config.fields).forEach(([key, value]) => {
             if (isModelType(value)) {
               if (!key.endsWith('Id')) {
                 key = key + 'Id'

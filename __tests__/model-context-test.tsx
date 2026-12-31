@@ -265,6 +265,33 @@ test('同一计划可用于不同连接，字段、关联与生成的类型相�
   )
 })
 
+test('模型计划复制循环定义与符号键，保留外部对象和函数', () => {
+  const key = Symbol('key')
+  const db = open()
+  const date = new Date('2026-01-01')
+  const resolve = () => 'value'
+  const field = {
+    type: 'JSON',
+    metadata: { column: { defaultValue: { data: [1] } } }
+  }
+  const definition = new SGSchema('Entry').fields({ field })
+  definition.sequelize = db
+  definition.config.fields.field.metadata[key] = { date, resolve }
+  definition.config.fields.field.metadata['self'] =
+    definition.config.fields.field.metadata
+  const plan = compileModels({ schemas: [definition] })
+  const result = plan.config.schemas![0] as SGSchema
+  const metadata = result.config.fields.field.metadata!
+  expect(result.sequelize).toBe(db)
+  expect(metadata[key]).not.toBe(field.metadata[key])
+  expect(metadata[key].date).toBe(date)
+  expect(metadata[key].resolve).toBe(resolve)
+  expect(metadata['self']).toBe(metadata)
+  expect(metadata.column.defaultValue).not.toBe(
+    field.metadata.column.defaultValue
+  )
+})
+
 test('自定义列、别名与字段覆盖按原有优先级构建', () => {
   const registry = buildModelContext(open(), {
     types: [

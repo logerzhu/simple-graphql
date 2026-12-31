@@ -1,5 +1,4 @@
 import * as graphql from 'graphql'
-import _ from 'lodash'
 import toGraphQLFieldConfigMap from '../transformer/toGraphQLFieldConfigMap'
 import toGraphQLInputFieldConfigMap from '../transformer/toGraphQLInputFieldConfigMap'
 import StringHelper from '../utils/StringHelper'
@@ -85,7 +84,7 @@ export default (
     }
   }
   for (let subscriptionConfigMap of subscriptionConfigMaps) {
-    _.forOwn(subscriptionConfigMap, (value, key) => {
+    Object.entries(subscriptionConfigMap ?? {}).forEach(([key, value]) => {
       addSubscription(key, value)
     })
   }

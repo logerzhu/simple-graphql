@@ -1,5 +1,5 @@
 import { createHash } from 'crypto'
-import { isPlainObject } from 'lodash'
+import { isPlainObject } from '../../utils/objects'
 import { CountOptions, FindOptions, Model, Sequelize } from 'sequelize'
 
 // Opaque expressions, custom callbacks and transactions must not share results.

@@ -5,7 +5,6 @@ import Sequelize, {
   ModelStatic
 } from 'sequelize'
 import { SGSchema } from '../definition/SGSchema'
-import _ from 'lodash'
 import staticsMethods from './modelStaticsMethod'
 import { resolveColumn } from './storageTypes'
 import { BaseSGSchema, SGContext, SGModelCtrl, SGTypeContext } from '../types'
@@ -48,7 +47,7 @@ function toSequelizeModel(
     }
   }
 
-  _.forOwn(schema.config.fields, (value, key) => {
+  Object.entries(schema.config.fields).forEach(([key, value]) => {
     if (generated.has(key)) return
 
     let columnOptions: ModelAttributeColumnOptions | null | undefined = null
@@ -78,7 +77,7 @@ function toSequelizeModel(
   })
   // A mapped foreign key keeps its public <field>Id alias. Register it
   // before define() so no post-initialization attribute mutation is required.
-  _.forOwn(schema.config.associations.belongsTo, (config) => {
+  Object.values(schema.config.associations.belongsTo).forEach((config) => {
     const alias = config.foreignField && config.foreignField + 'Id'
     const foreignKey = config.foreignKey
     const name = typeof foreignKey === 'string' ? foreignKey : foreignKey?.name
@@ -127,41 +126,49 @@ function buildModelAssociations(
     return config.foreignField + 'Id'
   }
   for (const schema of schemas) {
-    _.forOwn(schema.config.associations.hasMany, (config, key) => {
-      models[schema.name].hasMany(models[config.target], {
-        ...config,
-        as: key,
-        foreignKey: getForeignKey(config)
-      })
-    })
+    Object.entries(schema.config.associations.hasMany).forEach(
+      ([key, config]) => {
+        models[schema.name].hasMany(models[config.target], {
+          ...config,
+          as: key,
+          foreignKey: getForeignKey(config)
+        })
+      }
+    )
 
-    _.forOwn(schema.config.associations.belongsToMany, (config, key) => {
-      models[schema.name].belongsToMany(models[config.target], {
-        ...config,
-        as: key,
-        foreignKey: getForeignKey(config),
-        // through: config.through && {...config.through, model: models[config.through.model]}
-        through: config.through
-      })
-    })
+    Object.entries(schema.config.associations.belongsToMany).forEach(
+      ([key, config]) => {
+        models[schema.name].belongsToMany(models[config.target], {
+          ...config,
+          as: key,
+          foreignKey: getForeignKey(config),
+          // through: config.through && {...config.through, model: models[config.through.model]}
+          through: config.through
+        })
+      }
+    )
 
-    _.forOwn(schema.config.associations.hasOne, (config, key) => {
-      models[schema.name].hasOne(models[config.target], {
-        ...config,
-        as: key,
-        foreignKey: getForeignKey(config)
-      })
-    })
+    Object.entries(schema.config.associations.hasOne).forEach(
+      ([key, config]) => {
+        models[schema.name].hasOne(models[config.target], {
+          ...config,
+          as: key,
+          foreignKey: getForeignKey(config)
+        })
+      }
+    )
 
-    _.forOwn(schema.config.associations.belongsTo, (config, key) => {
-      const foreignKey = getForeignKey(config)
-      models[schema.name].belongsTo(models[config.target], {
-        ...config,
-        as: key,
-        foreignKey: foreignKey,
-        targetKey: config.targetKey || 'id'
-      })
-    })
+    Object.entries(schema.config.associations.belongsTo).forEach(
+      ([key, config]) => {
+        const foreignKey = getForeignKey(config)
+        models[schema.name].belongsTo(models[config.target], {
+          ...config,
+          as: key,
+          foreignKey: foreignKey,
+          targetKey: config.targetKey || 'id'
+        })
+      }
+    )
   }
 }
 
@@ -198,5 +205,5 @@ export default (
     result[schema.name] = model as SGModelCtrl
   }
   buildModelAssociations(schemas, result)
-  return _.values(result)
+  return Object.values(result)
 }

@@ -1,3 +1,4 @@
+import { mapValues } from '../utils/objects'
 import { BaseSGSchema, SGSchema } from '../definition'
 import {
   GraphQLFloat,
@@ -14,7 +15,6 @@ import { buildStorageTypes, builtinColumns } from './storageTypes'
 import toGraphQLInputFieldConfigMap from '../transformer/toGraphQLInputFieldConfigMap'
 import innerFieldTypes from './type'
 import innerDataTypes from './dataType'
-import _ from 'lodash'
 import {
   SGDataTypeConfig,
   SGInputFieldConfig,
@@ -60,7 +60,7 @@ function buildModelType(
               }
             },
             ...schema.config.fields,
-            ..._.mapValues(schema.config.links, (value, key) => {
+            ...mapValues(schema.config.links, (value) => {
               return {
                 ...value.output,
                 metadata: {

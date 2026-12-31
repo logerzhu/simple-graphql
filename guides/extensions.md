@@ -191,24 +191,22 @@ export const plan = compileModels(
 
 ## HTTP 与订阅
 
-库生成标准 GraphQL Schema。HTTP 路由、WebSocket 协议和身份认证由宿主应用负责。在运行首页示例的目录里执行 `npm install express graphql-yoga`，将下例保存为 `server.cjs`，执行 `node server.cjs`。这个本地示例仅监听回环地址，按 Ctrl+C 后关闭 HTTP 服务和数据库。
+库生成标准 GraphQL Schema。HTTP 路由、WebSocket 协议和身份认证由宿主应用负责。在运行首页示例的目录里执行 `npm install graphql-yoga`，将下例保存为 `server.cjs`，执行 `node server.cjs`。这个本地示例仅监听回环地址，按 Ctrl+C 后关闭 HTTP 服务和数据库。
 
 ```js
-const express = require('express')
+const { createServer } = require('node:http')
 const { createYoga } = require('graphql-yoga')
 const { buildOperationSchema } = require('simple-graphql/graphql')
 const { withTasks } = require('./models.cjs')
 
 withTasks(async registry => {
-  const app = express()
   const yoga = createYoga({
     schema: buildOperationSchema({ registry }),
     graphqlEndpoint: '/graphql',
     context: () => ({ dataloaderMap: {} })
   })
-  app.use(yoga.graphqlEndpoint, yoga)
   await new Promise((resolve, reject) => {
-    const server = app.listen(4000, '127.0.0.1', () => {
+    const server = createServer(yoga).listen(4000, '127.0.0.1', () => {
       console.log('http://127.0.0.1:4000/graphql')
     })
     server.on('error', reject)

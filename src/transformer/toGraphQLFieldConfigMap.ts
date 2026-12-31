@@ -1,4 +1,4 @@
-import _ from 'lodash'
+import { mapValues } from '../utils/objects'
 
 import {
   GraphQLEnumType,
@@ -161,7 +161,7 @@ const toGraphQLFieldConfigMap = function (
         type: new GraphQLEnumType({
           name:
             StringHelper.toInitialUpperCase(toTypeName(name, path)) + postfix,
-          values: _.fromPairs(
+          values: Object.fromEntries(
             [...field.enum].map((f) => [f, { value: f, description: f }])
           )
         })
@@ -181,7 +181,7 @@ const toGraphQLFieldConfigMap = function (
         }
       }
     } else if (field.properties) {
-      if (_.keys(field.properties).length > 0) {
+      if (Object.keys(field.properties).length > 0) {
         return makeNonNull({
           type: new GraphQLObjectType({
             name:
@@ -206,7 +206,7 @@ const toGraphQLFieldConfigMap = function (
       //TODO
     } else if (field.mapping) {
       //TODO 支持嵌套定义
-      const unionTypes = _.mapValues(field.mapping, (value) => {
+      const unionTypes = mapValues(field.mapping, (value) => {
         const typeName = `_Union_${value.type}`
         const type = context.typeConfig(typeName)?.outputType
         if (!isObjectType(type)) {
@@ -218,7 +218,7 @@ const toGraphQLFieldConfigMap = function (
         type: new GraphQLUnionType({
           name:
             StringHelper.toInitialUpperCase(toTypeName(name, path)) + postfix,
-          types: _.uniq(_.values(unionTypes)),
+          types: [...new Set(Object.values(unionTypes))],
           resolveType(value) {
             return unionTypes[value[field.discriminator]]?.name
           }
@@ -231,7 +231,7 @@ const toGraphQLFieldConfigMap = function (
 
   const fieldMap: GraphQLFieldConfigMap<any, any> = {}
 
-  _.forOwn(fields, (value, key) => {
+  Object.entries(fields ?? {}).forEach(([key, value]) => {
     if (value.metadata?.graphql?.hidden) {
       // Hidden field, ignore
       // Have resolve method, ignore

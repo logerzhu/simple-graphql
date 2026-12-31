@@ -1,4 +1,3 @@
-import _ from 'lodash'
 import type { SGResolveInfo } from '../../protocol'
 import { SGModel, SGModelCtrl } from '../../types'
 import { Selection } from './parseSelections'
@@ -20,16 +19,18 @@ export default function <M extends SGModel>(
   let selections: Array<Selection> = []
 
   ;(info.fieldNodes || []).forEach((node) => {
-    selections = _.union(
-      selections,
-      dbModel.parseSelections(fragments, node.selectionSet?.selections)
-    )
+    selections = [
+      ...new Set([
+        ...selections,
+        ...dbModel.parseSelections(fragments, node.selectionSet?.selections)
+      ])
+    ]
   })
 
   path.split('.').forEach((p) => {
-    selections = _.flatten(
-      selections.filter((s) => s.name === p).map((t) => t.selections || [])
-    )
+    selections = selections
+      .filter((s) => s.name === p)
+      .flatMap((t) => t.selections || [])
   })
 
   return selections.length > 0

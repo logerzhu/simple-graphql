@@ -1,4 +1,3 @@
-import { LRUMap } from 'lru_map'
 import { SGCacheManager } from './SGCacheManager'
 
 class ExpiringValue {
@@ -22,12 +21,36 @@ function glob(pattern: string) {
   return new RegExp('^' + source + '$')
 }
 
+// Map iteration order is least recently used to most recently used.
+class LruMap<K, V> extends Map<K, V> {
+  constructor(public limit: number) {
+    super()
+  }
+
+  get(key: K): V | undefined {
+    if (!super.has(key)) return undefined
+    const value = super.get(key) as V
+    super.delete(key)
+    super.set(key, value)
+    return value
+  }
+
+  set(key: K, value: V): this {
+    super.delete(key)
+    super.set(key, value)
+    while (this.size > 0 && this.size > this.limit) {
+      super.delete(this.keys().next().value as K)
+    }
+    return this
+  }
+}
+
 export class LruCacheManager extends SGCacheManager {
-  cacheMap: LRUMap<string, any>
+  cacheMap: LruMap<string, any>
 
   constructor(limit: number = 1000) {
     super()
-    this.cacheMap = new LRUMap<string, any>(limit)
+    this.cacheMap = new LruMap<string, any>(limit)
   }
 
   async get(key: any) {

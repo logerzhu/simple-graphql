@@ -1,5 +1,6 @@
 // Keep this entry free of runtime imports from Sequelize, GraphQL and Relay.
-import { cloneDeepWith, isPlainObject } from 'lodash'
+import { cloneData } from './utils/clone'
+import { isPlainObject } from './utils/objects'
 import type {
   BaseSGSchema,
   SGBuildConfig,
@@ -30,16 +31,10 @@ export interface SGModelPlan {
 // Copy editable definitions, never clone handles such as connections, data
 // type instances or plugin instances with private state.
 function definitions<T>(input: T): T {
-  return cloneDeepWith(input, (value) => {
-    if (
-      typeof value === 'object' &&
-      value !== null &&
-      !Array.isArray(value) &&
-      !isPlainObject(value)
-    )
-      return value
-    return undefined
-  })
+  return cloneData(
+    input,
+    (value) => !Array.isArray(value) && !isPlainObject(value)
+  )
 }
 
 function copySchema(schema: BaseSGSchema): BaseSGSchema {

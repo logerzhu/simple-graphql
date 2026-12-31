@@ -1,4 +1,3 @@
-import _ from 'lodash'
 import Sequelize, {
   BelongsToManyOptions,
   BelongsToOptions,
@@ -121,7 +120,7 @@ export class SGSchema extends BaseSGSchema {
    * Add {@link http://docs.sequelizejs.com/en/latest/docs/associations/#hasone|HasOne} relations to current Schema.
    */
   hasOne(config: HasOneConfig): SGSchema {
-    _.forOwn(config, (value, key) => {
+    Object.entries(config ?? {}).forEach(([key, value]) => {
       this.config.associations.hasOne[key] = value
     })
     return this
@@ -131,7 +130,7 @@ export class SGSchema extends BaseSGSchema {
    * Add {@link http://docs.sequelizejs.com/en/latest/docs/associations/#belongsto|BelongsTo} relations to current Schema.
    */
   belongsTo(config: BelongsToConfig): SGSchema {
-    _.forOwn(config, (value, key) => {
+    Object.entries(config ?? {}).forEach(([key, value]) => {
       this.config.associations.belongsTo[key] = value
     })
     return this
@@ -141,7 +140,7 @@ export class SGSchema extends BaseSGSchema {
    * Add {@link http://docs.sequelizejs.com/en/latest/docs/associations/#one-to-many-associations|HasMany} relations to current Schema.
    */
   hasMany(config: HasManyConfig): SGSchema {
-    _.forOwn(config, (value, key) => {
+    Object.entries(config ?? {}).forEach(([key, value]) => {
       this.config.associations.hasMany[key] = value
     })
     return this
@@ -151,7 +150,7 @@ export class SGSchema extends BaseSGSchema {
    * Add {@link http://docs.sequelizejs.com/en/latest/docs/associations/#belongs-to-many-associations|BelongsToMany} relations to current Schema.
    */
   belongsToMany(config: BelongsToManyConfig): SGSchema {
-    _.forOwn(config, (value, key) => {
+    Object.entries(config ?? {}).forEach(([key, value]) => {
       this.config.associations.belongsToMany[key] = value
     })
     return this

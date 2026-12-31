@@ -1,4 +1,3 @@
-import _ from 'lodash'
 import StringHelper from '../utils/names'
 import {
   SGSchema,
@@ -35,7 +34,7 @@ export default {
       fieldOptions.type && schemas[fieldOptions.type] != null
     const valuesInputFieldMap: SGInputFieldConfigMap = {}
 
-    _.forOwn(schema.config.fields, (value, key) => {
+    Object.entries(schema.config.fields).forEach(([key, value]) => {
       if (isModelType(value)) {
         if (!key.endsWith('Id')) {
           key = key + 'Id'
@@ -74,7 +73,7 @@ export default {
       }
     }
 
-    if (_.keys(inputFields.values.properties).length === 0) {
+    if (Object.keys(valuesInputFieldMap).length === 0) {
       return
     }
 
@@ -94,7 +93,7 @@ export default {
           const dbModel = sgContext.models[schema.name]
           const values = {}
 
-          _.forOwn(schema.config.fields, (value, key) => {
+          Object.entries(schema.config.fields).forEach(([key, value]) => {
             if (isModelType(value)) {
               if (!key.endsWith('Id')) {
                 key = key + 'Id'

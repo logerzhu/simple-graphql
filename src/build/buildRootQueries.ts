@@ -1,5 +1,4 @@
 import * as graphql from 'graphql'
-import _ from 'lodash'
 import * as relay from 'graphql-relay'
 import toGraphQLFieldConfigMap from '../transformer/toGraphQLFieldConfigMap'
 import toGraphQLInputFieldConfigMap from '../transformer/toGraphQLInputFieldConfigMap'
@@ -70,7 +69,7 @@ export default (
     }
   }
   for (let queryConfigMap of queryConfigMaps) {
-    _.forOwn(queryConfigMap, (value, key) => {
+    Object.entries(queryConfigMap ?? {}).forEach(([key, value]) => {
       addQuery(key, value)
     })
   }
