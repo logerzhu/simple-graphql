@@ -1,6 +1,11 @@
-.idea/
+# Dependencies
 node_modules
-**/*.sqlite
+package-lock.json
+
+# Build output
 /dist/
-**/package-lock.json
-Demo.js
+
+# Local development
+.idea/
+*.sqlite
+docs
